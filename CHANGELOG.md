@@ -22,6 +22,9 @@ The project has no version numbers yet, so released changes are grouped by date.
   not set.
 - README: setup uses `requirements.txt`, and a new section explains how to run
   with Docker.
+- README: new sections on what you need, the files in the repo, and the
+  settings you can tune. The steps now use the `MAC_ADDRESS` environment
+  variable instead of editing the scripts.
 
 ## 2026-11-26
 
