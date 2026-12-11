@@ -4,7 +4,7 @@ BTC (EUR) and IWDA (EUR) on an Action iPixel 32x32 display, one per row:
   row 2: [arrow] IWDA EUR price   (arrow/color = up/down vs the previous close)
 
 Both assets go through the SAME flow: a Ticker holds the fetch function, poll
-interval, decimals and the arrow reference; every Ticker is updated, turned
+interval and the arrow reference; every Ticker is updated, turned
 into display cells, aligned and drawn identically. To add another asset, add
 one more Ticker(...) to the list in main().
 
@@ -20,7 +20,8 @@ sent at the end of a pass, while the screen is blank. The GIF is kept under
 MAX_FRAMES because the display seems to cut off longer animations.
 
 Data sources (both free, no API key):
-  - BTC/EUR : Binance public ticker, pair BTCEUR
+  - BTC/EUR : Binance public ticker, pair BTCUSDT, converted to euros with
+              usd_to_eur() using the Binance EURUSDT rate
   - IWDA    : Yahoo Finance chart endpoint for IWDA.AS (Euronext Amsterdam, EUR).
               Unofficial endpoint; prices delayed ~15 min, only move while the
               exchange is open.
@@ -33,6 +34,7 @@ import os
 import tempfile
 import time
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
 from typing import Callable, Optional
 
@@ -45,6 +47,7 @@ from pypixelcolor.lib.font_config import UNIFONT_PATH
 MAC_ADDRESS = os.environ.get("MAC_ADDRESS", "20937C6B-771E-0791-5446-BE4037419563")
 BTC_POLL_SECONDS = 30
 IWDA_POLL_SECONDS = 60   # the fund only updates while the exchange is open
+FX_POLL_SECONDS = 600    # how often to refresh the USD -> EUR rate
 
 SIZE = 32
 FONT = ImageFont.truetype(UNIFONT_PATH, 16)
@@ -69,7 +72,6 @@ RED = (255, 0, 0)
 UP_ARROW = ">"     # ▲
 DOWN_ARROW = "<"   # ▼
 NO_CHANGE = " "         # blank arrow slot when the value hasn't moved
-EURO = "€"         # €
 
 # Near-invisible marker pixels (blue = 1 or 2 of 255). Each frame gets one so
 # Pillow doesn't merge identical consecutive frames back into one.
@@ -79,14 +81,39 @@ MARKER_PIXELS = [(0, SIZE - 1), (SIZE - 1, SIZE - 1)]
 # ---------------------------------------------------------------- data sources
 # Every fetcher has the same shape: () -> (price, previous_close_or_None)
 
-def fetch_btc_eur() -> tuple:
+def binance_price(symbol: str) -> float:
     r = requests.get(
         "https://api.binance.com/api/v3/ticker/price",
-        params={"symbol": "BTCEUR"},
+        params={"symbol": symbol},
         timeout=10,
     )
     r.raise_for_status()
-    return float(r.json()["price"]), None
+    return float(r.json()["price"])
+
+
+_fx = {"usd_per_eur": None, "fetched_at": 0.0}
+
+
+def usd_to_eur(amount_usd: float) -> float:
+    """Convert US dollars to euros.
+
+    Uses the Binance EURUSDT price (dollars per euro, USDT tracks USD),
+    refreshed at most every FX_POLL_SECONDS. If a refresh fails, the last
+    known rate is kept; with no rate at all, the error is raised.
+    """
+    if time.time() - _fx["fetched_at"] >= FX_POLL_SECONDS:
+        try:
+            _fx["usd_per_eur"] = binance_price("EURUSDT")
+            _fx["fetched_at"] = time.time()
+        except Exception as e:
+            if _fx["usd_per_eur"] is None:
+                raise
+            print(f"USD->EUR rate refresh failed (keeping last rate): {e}")
+    return amount_usd / _fx["usd_per_eur"]
+
+
+def fetch_btc_eur() -> tuple:
+    return usd_to_eur(binance_price("BTCUSDT")), None
 
 
 def fetch_iwda() -> tuple:
@@ -108,7 +135,6 @@ class Ticker:
     label: str                           # text on the display, e.g. "BTC"
     fetch: Callable[[], tuple]           # () -> (price, previous_close or None)
     poll_seconds: float                  # how often to fetch this asset
-    decimals: int                        # digits after the decimal point
     vs_previous_fetch: bool              # arrow vs last fetch (True) or vs previous close (False)
     price: Optional[float] = None
     reference: Optional[float] = None    # what the arrow compares against
@@ -132,7 +158,19 @@ class Ticker:
         if self.price is None:
             return NO_CHANGE, self.label, "--", WHITE
         arrow, color = direction(self.price, self.reference)
-        return arrow, self.label, f"{EURO}{self.price:,.{self.decimals}f}", color
+        return arrow, self.label, format_price(self.price), color
+
+
+def format_price(value: float) -> str:
+    """Price with a dot as the decimal separator, rounded to 2 places.
+
+    No currency symbol and no thousands separator:
+    87123 -> "87123.00", 104.325 -> "104.33".
+    Rounds half up (Decimal), so values like 2.675 don't round down because
+    of how floats are stored.
+    """
+    rounded = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return str(rounded)
 
 
 def direction(current, reference):
@@ -242,8 +280,8 @@ def wait_for_end_of_pass(sent_at: float, pass_seconds: float) -> None:
 
 def main():
     tickers = [
-        Ticker("BTC", fetch_btc_eur, BTC_POLL_SECONDS, decimals=0, vs_previous_fetch=True),
-        Ticker("IWDA", fetch_iwda, IWDA_POLL_SECONDS, decimals=2, vs_previous_fetch=False),
+        Ticker("BTC", fetch_btc_eur, BTC_POLL_SECONDS, vs_previous_fetch=True),
+        Ticker("IWDA", fetch_iwda, IWDA_POLL_SECONDS, vs_previous_fetch=False),
     ]
     tick_seconds = min(t.poll_seconds for t in tickers)
     gif_path = os.path.join(tempfile.gettempdir(), "btc_iwda_ipixel.gif")
