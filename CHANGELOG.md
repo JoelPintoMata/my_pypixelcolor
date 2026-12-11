@@ -17,6 +17,8 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ### Changed
 
+- `my_pypixel_v3.py`: each cell is shifted by its glyph's left side bearing,
+  so the arrows and symbols start at exactly the same pixel on both rows.
 - `my_pypixel_v3.py`: each row is drawn in three fixed-width pixel columns
   (arrow, symbol, price), set by `ARROW_PX` and `SYMBOL_PX`, so the prices
   start at the same x on both rows. Prices are no longer aligned on the
