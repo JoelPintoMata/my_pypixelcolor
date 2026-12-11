@@ -47,7 +47,7 @@ IWDA_POLL_SECONDS = 60   # the fund only updates while the exchange is open
 SIZE = 32
 FONT = ImageFont.truetype(UNIFONT_PATH, 16)
 SCROLL_STEP_PX = 1
-FRAME_MS = 700
+FRAME_MS = 100
 FRAME_REPEAT = 2     # copies of each scroll position; higher = slower scroll
 HOLD_FRAMES = 10     # pause once the text has scrolled in to the left edge
 BLANK_FRAMES = 3     # blank frames at the end of each pass; new data is sent here
@@ -58,8 +58,8 @@ WHITE = (255, 255, 255)
 GREEN = (0, 255, 0)
 RED = (255, 0, 0)
 
-UP_ARROW = "▲"     # ▲
-DOWN_ARROW = "▼"   # ▼
+UP_ARROW = ">"     # ▲
+DOWN_ARROW = "<"   # ▼
 NO_CHANGE = " "         # blank arrow slot when the value hasn't moved
 EURO = "€"         # €
 
