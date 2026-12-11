@@ -37,7 +37,8 @@ from PIL import Image, ImageDraw, ImageFont
 from pypixelcolor import Client
 from pypixelcolor.lib.font_config import UNIFONT_PATH
 
-MAC_ADDRESS = "20937C6B-771E-0791-5446-BE4037419563"
+# Set MAC_ADDRESS in the environment to override (used by the Docker image).
+MAC_ADDRESS = os.environ.get("MAC_ADDRESS", "20937C6B-771E-0791-5446-BE4037419563")
 BTC_POLL_SECONDS = 30
 IWDA_POLL_SECONDS = 60   # the fund only updates while the exchange is open
 

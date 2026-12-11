@@ -21,11 +21,13 @@ Setup:
     3. Run: python btc_ipixel.py
 """
 
+import os
 import time
 import requests
 from pypixelcolor import Client, TextAnimation
 
-MAC_ADDRESS = "20937C6B-771E-0791-5446-BE4037419563"  # confirmed working address
+# Set MAC_ADDRESS in the environment to override (used by the Docker image).
+MAC_ADDRESS = os.environ.get("MAC_ADDRESS", "20937C6B-771E-0791-5446-BE4037419563")
 POLL_SECONDS = 15  # how often to check the price
 
 UP_ARROW = "\u25B2"    # ▲  -- change to "^" if it doesn't render on your display
