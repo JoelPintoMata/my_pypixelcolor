@@ -9,7 +9,7 @@ into display cells, aligned and drawn identically. To add another asset, add
 one more Ticker(...) to the list in main().
 
 Layout: every row has three fixed-width columns, in pixels: the arrow
-(ARROW_PX), the symbol (SYMBOL_PX) and the price. Each cell is drawn at its
+(ARROW_PX), the symbol (SYMBOL_PX) and the value, which is right-aligned. Each cell is drawn at its
 column's x position, so the arrows, symbols and prices start at the same x on
 both rows. The arrow slot is blank when the value hasn't moved.
 
@@ -21,8 +21,9 @@ MAX_FRAMES because the display seems to cut off longer animations.
 
 Two windows alternate, one scroll pass each:
   1. prices    : BTC and IWDA in EUR, as above
-  2. sentiment : a fear & greed score (0-100) for each row, with its rating;
-                 arrow/color = direction vs the previous day's score
+  2. sentiment : one line at the top, "MKT" + the CNN Fear & Greed score
+                 (0-100) and rating; arrow/color = direction vs the previous
+                 day's score
 
 Data sources (all free, no API key):
   - BTC/EUR : Binance public ticker, pair BTCUSDT, converted to euros with
@@ -30,11 +31,8 @@ Data sources (all free, no API key):
   - IWDA    : Yahoo Finance chart endpoint for IWDA.AS (Euronext Amsterdam, EUR).
               Unofficial endpoint; prices delayed ~15 min, only move while the
               exchange is open.
-  - BTC sentiment  : Crypto Fear & Greed Index by alternative.me
-                     (https://alternative.me/crypto/fear-and-greed-index/)
-  - IWDA sentiment : CNN Fear & Greed Index. It measures the US stock market,
-                     the closest free proxy for MSCI World (IWDA is ~70% US).
-                     Unofficial endpoint used by CNN's own page.
+  - Sentiment : CNN Fear & Greed Index (US stock market). Unofficial
+                endpoint used by CNN's own page.
 
 Requirements:
     pip install pypixelcolor requests
@@ -58,14 +56,16 @@ MAC_ADDRESS = os.environ.get("MAC_ADDRESS", "20937C6B-771E-0791-5446-BE403741956
 BTC_POLL_SECONDS = 30
 IWDA_POLL_SECONDS = 60   # the fund only updates while the exchange is open
 FX_POLL_SECONDS = 600    # how often to refresh the USD -> EUR rate
-SENTIMENT_POLL_SECONDS = 1800   # both indexes update about once a day
+SENTIMENT_POLL_SECONDS = 1800   # the index updates about once a day
 
 SIZE = 32
 FONT = ImageFont.truetype(UNIFONT_PATH, 16)
 SCROLL_STEP_PX = 1
 FRAME_MS = 100
 FRAME_REPEAT = 2     # copies of each scroll position; higher = slower scroll
-HOLD_FRAMES = 10     # pause once the text has scrolled in to the left edge
+HOLD_FRAMES = 0      # pause once the text has scrolled in to the left edge;
+                     # 0 = scroll without stopping (only the arrow and symbol
+                     # are on screen at that point, so a pause looks like a stall)
 BLANK_FRAMES = 3     # blank frames at the end of each pass; new data is sent here
 MAX_FRAMES = 200     # cap on GIF length; FRAME_REPEAT is lowered to fit
 BOLD = True          # thicker letters (draws every glyph twice, 1px apart)
@@ -137,13 +137,6 @@ def fetch_iwda() -> tuple:
     r.raise_for_status()
     meta = r.json()["chart"]["result"][0]["meta"]
     return float(meta["regularMarketPrice"]), float(meta["chartPreviousClose"])
-
-
-def fetch_crypto_fear_greed() -> tuple:
-    r = requests.get("https://api.alternative.me/fng/", params={"limit": 2}, timeout=10)
-    r.raise_for_status()
-    today, yesterday = r.json()["data"][:2]
-    return int(today["value"]), int(yesterday["value"]), today["value_classification"]
 
 
 def fetch_stock_fear_greed() -> tuple:
@@ -262,39 +255,50 @@ COLUMNS_X = (0, ARROW_PX, ARROW_PX + SYMBOL_PX)   # arrow, symbol, price
 
 
 @lru_cache(maxsize=None)
-def ink_left(text: str) -> int:
-    """Blank columns before the first lit pixel of text.
+def ink_box(text: str) -> tuple:
+    """(first, last + 1) lit pixel column of text drawn at x=0; (0, 0) if blank.
 
-    UNIFONT glyphs don't all start at the same x inside their 8px cell (an "I"
-    starts 1px later than a "B", a down arrow 1px later than an up arrow).
-    Subtracting this offset makes every cell start exactly at its column.
+    UNIFONT glyphs don't all start or end at the same x inside their 8px cell
+    (an "I" starts 1px later than a "B", a down arrow 1px later than an up
+    arrow). Aligning on the lit pixels instead of the cell edges makes every
+    column line up exactly.
     """
     img = Image.new("1", (16 * max(1, len(text)), 16))
     d = ImageDraw.Draw(img)
     d.fontmode = "1"
     d.text((0, 0), text, font=FONT, fill=1)
     box = img.getbbox()
-    return box[0] if box else 0
+    return (box[0], box[2]) if box else (0, 0)
+
+
+def value_width(rows: list) -> int:
+    """Width of the value column: the widest value's lit pixels."""
+    return max(right - left for left, right in (ink_box(v) for _, _, v, _ in rows))
 
 
 def render_frame(rows: list, x: int) -> Image.Image:
+    """Arrow and symbol are left-aligned in their columns; the value is
+    right-aligned, so all values end at the same pixel."""
     img = Image.new("RGB", (SIZE, SIZE), (0, 0, 0))
     d = ImageDraw.Draw(img)
     d.fontmode = "1"  # crisp pixels, no anti-aliasing
-    for i, (*cells, color) in enumerate(rows):
-        for text, col_x in zip(cells, COLUMNS_X):
-            tx = x + col_x - ink_left(text)
-            d.text((tx, i * 16), text, font=FONT, fill=color)
+    value_right = COLUMNS_X[2] + value_width(rows)
+    for i, (arrow, label, value, color) in enumerate(rows):
+        cells = [
+            (arrow, COLUMNS_X[0] - ink_box(arrow)[0]),
+            (label, COLUMNS_X[1] - ink_box(label)[0]),
+            (value, value_right - ink_box(value)[1]),
+        ]
+        for text, tx in cells:
+            d.text((x + tx, i * 16), text, font=FONT, fill=color)
             if BOLD:  # double-strike: same text again, 1px to the right
-                d.text((tx + 1, i * 16), text, font=FONT, fill=color)
+                d.text((x + tx + 1, i * 16), text, font=FONT, fill=color)
     return img
 
 
 def rows_width(rows: list) -> int:
     """Width in pixels of the widest row."""
-    measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-    price_w = max(int(measure.textlength(price, font=FONT)) for _, _, price, _ in rows)
-    return COLUMNS_X[2] + price_w + (1 if BOLD else 0)
+    return COLUMNS_X[2] + value_width(rows) + (1 if BOLD else 0)
 
 
 def build_gif(path: str, rows: list) -> float:
@@ -347,9 +351,8 @@ def main():
         Ticker("BTC", fetch_btc_eur, BTC_POLL_SECONDS, vs_previous_fetch=True),
         Ticker("IWDA", fetch_iwda, IWDA_POLL_SECONDS, vs_previous_fetch=False),
     ]
-    sentiments = [
-        Sentiment("BTC", fetch_crypto_fear_greed, SENTIMENT_POLL_SECONDS),
-        Sentiment("IWDA", fetch_stock_fear_greed, SENTIMENT_POLL_SECONDS),
+    sentiments = [   # a single line, drawn on the top row
+        Sentiment("MKT", fetch_stock_fear_greed, SENTIMENT_POLL_SECONDS),
     ]
     windows = [tickers, sentiments]   # shown in turn, one scroll pass each
     gif_path = os.path.join(tempfile.gettempdir(), "btc_iwda_ipixel.gif")

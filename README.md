@@ -134,12 +134,10 @@ the top of each file, which you can also edit there.
 | `my_pypixel_v2.py` | The same, drawn as a custom GIF |
 | `my_pypixel_v3.py` | Two scrolling rows: BTC/EUR (Binance) and IWDA (Yahoo Finance, ~15 min delayed), alternating with a market sentiment window (see below) |
 
-v3 alternates two windows, one scroll pass each: the prices, then a fear &
-greed score (0-100) and rating for each row. The arrow shows the direction
-since the previous day. BTC uses the
-[Crypto Fear & Greed Index by alternative.me](https://alternative.me/crypto/fear-and-greed-index/);
-IWDA uses the CNN Fear & Greed Index, which measures the US stock market (the
-closest free proxy for MSCI World).
+v3 alternates two windows, one scroll pass each: the prices, then a single
+line at the top with the CNN Fear & Greed Index for the US stock market
+(`MKT`, score 0-100 and rating). The arrow shows the direction since the
+previous day.
 
 All three scripts poll free public APIs and need no API key. Stop a script
 with `Ctrl+C`.
