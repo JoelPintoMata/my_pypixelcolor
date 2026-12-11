@@ -20,7 +20,8 @@ sent at the end of a pass, while the screen is blank. The GIF is kept under
 MAX_FRAMES because the display seems to cut off longer animations.
 
 Data sources (both free, no API key):
-  - BTC/EUR : Binance public ticker, pair BTCEUR
+  - BTC/EUR : Binance public ticker, pair BTCUSDT, converted to euros with
+              usd_to_eur() using the Binance EURUSDT rate
   - IWDA    : Yahoo Finance chart endpoint for IWDA.AS (Euronext Amsterdam, EUR).
               Unofficial endpoint; prices delayed ~15 min, only move while the
               exchange is open.
@@ -46,6 +47,7 @@ from pypixelcolor.lib.font_config import UNIFONT_PATH
 MAC_ADDRESS = os.environ.get("MAC_ADDRESS", "20937C6B-771E-0791-5446-BE4037419563")
 BTC_POLL_SECONDS = 30
 IWDA_POLL_SECONDS = 60   # the fund only updates while the exchange is open
+FX_POLL_SECONDS = 600    # how often to refresh the USD -> EUR rate
 
 SIZE = 32
 FONT = ImageFont.truetype(UNIFONT_PATH, 16)
@@ -70,7 +72,6 @@ RED = (255, 0, 0)
 UP_ARROW = ">"     # ▲
 DOWN_ARROW = "<"   # ▼
 NO_CHANGE = " "         # blank arrow slot when the value hasn't moved
-EURO = "€"         # €
 
 # Near-invisible marker pixels (blue = 1 or 2 of 255). Each frame gets one so
 # Pillow doesn't merge identical consecutive frames back into one.
@@ -80,14 +81,39 @@ MARKER_PIXELS = [(0, SIZE - 1), (SIZE - 1, SIZE - 1)]
 # ---------------------------------------------------------------- data sources
 # Every fetcher has the same shape: () -> (price, previous_close_or_None)
 
-def fetch_btc_eur() -> tuple:
+def binance_price(symbol: str) -> float:
     r = requests.get(
         "https://api.binance.com/api/v3/ticker/price",
-        params={"symbol": "BTCEUR"},
+        params={"symbol": symbol},
         timeout=10,
     )
     r.raise_for_status()
-    return float(r.json()["price"]), None
+    return float(r.json()["price"])
+
+
+_fx = {"usd_per_eur": None, "fetched_at": 0.0}
+
+
+def usd_to_eur(amount_usd: float) -> float:
+    """Convert US dollars to euros.
+
+    Uses the Binance EURUSDT price (dollars per euro, USDT tracks USD),
+    refreshed at most every FX_POLL_SECONDS. If a refresh fails, the last
+    known rate is kept; with no rate at all, the error is raised.
+    """
+    if time.time() - _fx["fetched_at"] >= FX_POLL_SECONDS:
+        try:
+            _fx["usd_per_eur"] = binance_price("EURUSDT")
+            _fx["fetched_at"] = time.time()
+        except Exception as e:
+            if _fx["usd_per_eur"] is None:
+                raise
+            print(f"USD->EUR rate refresh failed (keeping last rate): {e}")
+    return amount_usd / _fx["usd_per_eur"]
+
+
+def fetch_btc_eur() -> tuple:
+    return usd_to_eur(binance_price("BTCUSDT")), None
 
 
 def fetch_iwda() -> tuple:
@@ -136,14 +162,15 @@ class Ticker:
 
 
 def format_price(value: float) -> str:
-    """Euro price with a dot as the decimal separator, rounded to 2 places.
+    """Price with a dot as the decimal separator, rounded to 2 places.
 
-    No thousands separator: 87123 -> "€87123.00", 104.325 -> "€104.33".
+    No currency symbol and no thousands separator:
+    87123 -> "87123.00", 104.325 -> "104.33".
     Rounds half up (Decimal), so values like 2.675 don't round down because
     of how floats are stored.
     """
     rounded = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return f"{EURO}{rounded}"
+    return str(rounded)
 
 
 def direction(current, reference):

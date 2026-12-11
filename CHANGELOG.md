@@ -19,8 +19,11 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 - `my_pypixel_v3.py`: prices are formatted by a new `format_price()`, which
   uses a dot as the decimal separator, rounds half up to 2 decimal places and
-  has no thousands separator (BTC now shows as `€87123.00`). The `decimals`
-  field of `Ticker` is removed.
+  has no thousands separator or currency symbol (BTC now shows as
+  `87123.00`). The `decimals` field of `Ticker` is removed.
+- `my_pypixel_v3.py`: BTC is fetched in US dollars (Binance BTCUSDT) and
+  converted with a new `usd_to_eur()`, which uses the Binance EURUSDT rate
+  and refreshes it every `FX_POLL_SECONDS` (600).
 - `my_pypixel_v3.py`: each cell is shifted by its glyph's left side bearing,
   so the arrows and symbols start at exactly the same pixel on both rows.
 - `my_pypixel_v3.py`: each row is drawn in three fixed-width pixel columns
