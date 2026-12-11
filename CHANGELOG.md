@@ -20,6 +20,8 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ### Changed
 
+- `my_pypixel_v3.py`: values (prices and sentiment) are right-aligned in their
+  column, so they end at the same pixel on both rows.
 - `my_pypixel_v3.py`: prices are formatted by a new `format_price()`, which
   uses a dot as the decimal separator, rounds half up to 2 decimal places and
   has no thousands separator or currency symbol (BTC now shows as
