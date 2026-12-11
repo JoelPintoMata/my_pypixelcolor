@@ -9,9 +9,9 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ### Added
 
-- `my_pypixel_v3.py`: a market sentiment window shown after the price window.
-  BTC shows the alternative.me Crypto Fear & Greed Index, IWDA the CNN Fear &
-  Greed Index, each with an arrow for the change since the previous day.
+- `my_pypixel_v3.py`: a market sentiment window shown after the price window:
+  one line at the top with the CNN Fear & Greed Index (`MKT`), with an arrow
+  for the change since the previous day.
 - `Dockerfile`, `.dockerignore` and `docker-compose.yml` to run the scripts in a
   container on a Linux host, using the host's Bluetooth through BlueZ and D-Bus.
 - `requirements.txt` listing the Python dependencies, with `pypixelcolor`
@@ -20,6 +20,9 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ### Changed
 
+- `my_pypixel_v3.py`: `HOLD_FRAMES` defaults to 0, so the text scrolls without
+  stopping. The pause happened with only the arrow and symbol on screen and
+  looked like a stall.
 - `my_pypixel_v3.py`: values (prices and sentiment) are right-aligned in their
   column, so they end at the same pixel on both rows.
 - `my_pypixel_v3.py`: prices are formatted by a new `format_price()`, which
