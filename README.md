@@ -4,6 +4,23 @@ Python scripts that show live prices (BTC/EUR, and IWDA in v3) on an Action
 iPixel 32x32 LED matrix over Bluetooth Low Energy (BLE), using the
 [pypixelcolor](https://pypi.org/project/pypixelcolor/) library.
 
+## What you need
+
+- An Action iPixel 32x32 LED display (or another iPixel/BK-Light display).
+- A computer with Bluetooth LE: macOS, Linux (including a Raspberry Pi) or
+  Windows.
+- Python 3.9 or newer.
+
+## What's in this repo
+
+| File | Purpose |
+| --- | --- |
+| `scan_ble.py` | Finds your display's Bluetooth address |
+| `my_pypixel_v1.py`, `my_pypixel_v2.py`, `my_pypixel_v3.py` | The display scripts (see Step 2) |
+| `requirements.txt` | Python dependencies |
+| `Dockerfile`, `docker-compose.yml` | Run the scripts in a container on Linux |
+| `CHANGELOG.md` | What changed, and when |
+
 ## Setup
 
 ```bash
@@ -16,8 +33,8 @@ pip install -r requirements.txt
 
 ### Why
 
-Every script connects to the display by its Bluetooth address, set in
-`MAC_ADDRESS` at the top of the file. You need your own display's address, and
+Every script connects to the display by its Bluetooth address, which you
+give it in the `MAC_ADDRESS` environment variable (see Step 2). You need your own display's address, and
 it can be hard to find:
 
 - Many iPixel displays don't advertise a name, so they don't show up as
@@ -60,8 +77,8 @@ used by the iPixel/BK-Light protocol, are marked
    20937C6B-771E-0791-5446-BE4037419563  name=None  rssi=-41  services=['0000fa00-0000-1000-8000-00805f9b34fb']  <-- possible iPixel match!
    ```
 
-4. Copy the address of the flagged device into `MAC_ADDRESS` in the script
-   you want to run.
+4. Copy the address of the flagged device. You'll use it as `MAC_ADDRESS`
+   in Step 2.
 
 If no device is flagged:
 
@@ -77,9 +94,15 @@ running Python from.
 
 ## Step 2: run a display script
 
+Set `MAC_ADDRESS` to the address from Step 1 and run a script:
+
 ```bash
-python3 my_pypixel_v3.py
+MAC_ADDRESS=AA:BB:CC:DD:EE:FF python3 my_pypixel_v3.py
 ```
+
+On macOS, use the UUID that `scan_ble.py` printed instead of a MAC address.
+If `MAC_ADDRESS` isn't set, the scripts fall back to the address written at
+the top of each file, which you can also edit there.
 
 | Script | What it shows |
 | --- | --- |
@@ -90,12 +113,18 @@ python3 my_pypixel_v3.py
 All three scripts poll free public APIs and need no API key. Stop a script
 with `Ctrl+C`.
 
-Instead of editing `MAC_ADDRESS` in the file, you can set it in the
-environment:
+### Tuning
 
-```bash
-MAC_ADDRESS=AA:BB:CC:DD:EE:FF python3 my_pypixel_v3.py
-```
+Other settings are constants at the top of each script:
+
+| Setting | Script | Default | What it does |
+| --- | --- | --- | --- |
+| `POLL_SECONDS` | v1, v2 | 15, 3 | Seconds between price checks |
+| `BTC_POLL_SECONDS` | v3 | 30 | Seconds between BTC price checks |
+| `IWDA_POLL_SECONDS` | v3 | 60 | Seconds between IWDA price checks |
+| `FRAME_MS` | v2, v3 | 70, 700 | Delay per animation frame |
+| `FRAME_REPEAT` | v3 | 2 | Higher scrolls more slowly |
+| `BOLD` | v3 | `True` | Thicker letters |
 
 ## Running with Docker (Linux only)
 
