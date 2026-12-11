@@ -17,6 +17,10 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ### Changed
 
+- `my_pypixel_v3.py`: each row is drawn in three fixed-width pixel columns
+  (arrow, symbol, price), set by `ARROW_PX` and `SYMBOL_PX`, so the prices
+  start at the same x on both rows. Prices are no longer aligned on the
+  decimal point.
 - `my_pypixel_v3.py`: the text scrolls in from the right and out to the left
   until the screen is blank, and new prices are only sent at the end of a
   pass. This removes the jump back to the start at the end of each pass.

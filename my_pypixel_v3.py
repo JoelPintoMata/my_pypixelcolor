@@ -8,9 +8,10 @@ interval, decimals and the arrow reference; every Ticker is updated, turned
 into display cells, aligned and drawn identically. To add another asset, add
 one more Ticker(...) to the list in main().
 
-Layout: monospace UNIFONT (8px per character), so equal character counts line
-up exactly. Prices are aligned on the decimal point. The arrow slot is a space
-when the value hasn't moved.
+Layout: every row has three fixed-width columns, in pixels: the arrow
+(ARROW_PX), the symbol (SYMBOL_PX) and the price. Each cell is drawn at its
+column's x position, so the arrows, symbols and prices start at the same x on
+both rows. The arrow slot is blank when the value hasn't moved.
 
 Scrolling: the text scrolls in from the right edge, pauses at the left edge,
 then scrolls out until no pixel is left on screen, so every pass starts and
@@ -53,6 +54,12 @@ HOLD_FRAMES = 10     # pause once the text has scrolled in to the left edge
 BLANK_FRAMES = 3     # blank frames at the end of each pass; new data is sent here
 MAX_FRAMES = 200     # cap on GIF length; FRAME_REPEAT is lowered to fit
 BOLD = True          # thicker letters (draws every glyph twice, 1px apart)
+
+# Column widths in pixels. UNIFONT characters are 8px wide, so SYMBOL_PX must
+# be at least 8 x the longest symbol ("IWDA" = 32px); the rest is the gap
+# before the price. The price column is as wide as the widest price.
+ARROW_PX = 8
+SYMBOL_PX = 40
 
 WHITE = (255, 255, 255)
 GREEN = (0, 255, 0)
@@ -119,13 +126,12 @@ class Ticker:
         self.reference = self.price if self.vs_previous_fetch else previous_close
         self.price = price
 
-    def cells(self) -> tuple:
-        """(arrow, color, integer_part, decimal_part) for display."""
+    def row(self) -> tuple:
+        """(arrow, label, price_text, color) for display."""
         if self.price is None:
-            return NO_CHANGE, WHITE, "--", ""
+            return NO_CHANGE, self.label, "--", WHITE
         arrow, color = direction(self.price, self.reference)
-        whole, _, frac = f"{self.price:,.{self.decimals}f}".partition(".")
-        return arrow, color, f"{EURO}{whole}", f".{frac}" if frac else ""
+        return arrow, self.label, f"{EURO}{self.price:,.{self.decimals}f}", color
 
 
 def direction(current, reference):
@@ -138,38 +144,45 @@ def direction(current, reference):
 # ---------------------------------------------------------------------- layout
 
 def build_rows(tickers: list) -> list:
-    """One (text, color) row per ticker, all columns aligned across rows."""
-    cells = [t.cells() for t in tickers]
-    label_w = max(len(t.label) for t in tickers)
-    int_w = max(len(c[2]) for c in cells)
-    dec_w = max(len(c[3]) for c in cells)
-    return [
-        (f"{arrow}{t.label:<{label_w}} {whole:>{int_w}}{frac:<{dec_w}}", color)
-        for t, (arrow, color, whole, frac) in zip(tickers, cells)
-    ]
+    """One (arrow, label, price_text, color) row per ticker."""
+    return [t.row() for t in tickers]
+
+
+def row_text(row: tuple) -> str:
+    arrow, label, price, _ = row
+    return f"{arrow}{label} {price}"
 
 
 # ------------------------------------------------------------------- rendering
+
+COLUMNS_X = (0, ARROW_PX, ARROW_PX + SYMBOL_PX)   # arrow, symbol, price
+
 
 def render_frame(rows: list, x: int) -> Image.Image:
     img = Image.new("RGB", (SIZE, SIZE), (0, 0, 0))
     d = ImageDraw.Draw(img)
     d.fontmode = "1"  # crisp pixels, no anti-aliasing
-    for i, (text, color) in enumerate(rows):
-        d.text((x, i * 16), text, font=FONT, fill=color)
-        if BOLD:  # double-strike: same text again, 1px to the right
-            d.text((x + 1, i * 16), text, font=FONT, fill=color)
+    for i, (*cells, color) in enumerate(rows):
+        for text, col_x in zip(cells, COLUMNS_X):
+            d.text((x + col_x, i * 16), text, font=FONT, fill=color)
+            if BOLD:  # double-strike: same text again, 1px to the right
+                d.text((x + col_x + 1, i * 16), text, font=FONT, fill=color)
     return img
 
 
+def rows_width(rows: list) -> int:
+    """Width in pixels of the widest row."""
+    measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    price_w = max(int(measure.textlength(price, font=FONT)) for _, _, price, _ in rows)
+    return COLUMNS_X[2] + price_w + (1 if BOLD else 0)
+
+
 def build_gif(path: str, rows: list) -> float:
-    """rows = [(text, color), (text, color)]; each row is 16px tall.
+    """rows = [(arrow, label, price_text, color), ...]; each row is 16px tall.
 
     Returns how long one pass of the animation takes, in seconds.
     """
-    measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-    text_w = max(int(measure.textlength(t, font=FONT)) for t, _ in rows)
-    text_w += 1 if BOLD else 0
+    text_w = rows_width(rows)
 
     # Scroll in from the right edge to x=0, pause, then scroll out until the
     # last column of the text has left the screen. Both ends are blank, so the
@@ -233,7 +246,7 @@ def main():
                     if sent_at is not None:
                         # Let the text finish scrolling off before switching.
                         wait_for_end_of_pass(sent_at, pass_seconds)
-                    print("Sending:", " | ".join(text for text, _ in rows))
+                    print("Sending:", " | ".join(row_text(r) for r in rows))
                     device.send_image(gif_path)
                     sent_at = time.monotonic()
                     pass_seconds = new_pass_seconds

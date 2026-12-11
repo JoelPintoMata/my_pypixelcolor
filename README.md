@@ -149,6 +149,8 @@ Other settings are constants at the top of each script:
 | `FRAME_MS` | v2, v3 | 70, 700 | Delay per animation frame |
 | `FRAME_REPEAT` | v3 | 2 | Higher scrolls more slowly |
 | `BOLD` | v3 | `True` | Thicker letters |
+| `ARROW_PX` | v3 | 8 | Width of the up/down arrow column, in pixels |
+| `SYMBOL_PX` | v3 | 40 | Width of the symbol column (BTC, IWDA), in pixels; the price starts after it |
 
 ## Running with Docker (Linux only)
 
