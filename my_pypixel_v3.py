@@ -12,9 +12,11 @@ Layout: monospace UNIFONT (8px per character), so equal character counts line
 up exactly. Prices are aligned on the decimal point. The arrow slot is a space
 when the value hasn't moved.
 
-Scrolling: the text starts at the left edge, pauses, scrolls until its END is
-visible, pauses, then loops. The GIF is kept under MAX_FRAMES because the
-display seems to cut off longer animations.
+Scrolling: the text scrolls in from the right edge, pauses at the left edge,
+then scrolls out until no pixel is left on screen, so every pass starts and
+ends on a blank display and the loop has no visible jump. New prices are only
+sent at the end of a pass, while the screen is blank. The GIF is kept under
+MAX_FRAMES because the display seems to cut off longer animations.
 
 Data sources (both free, no API key):
   - BTC/EUR : Binance public ticker, pair BTCEUR
@@ -47,7 +49,8 @@ FONT = ImageFont.truetype(UNIFONT_PATH, 16)
 SCROLL_STEP_PX = 1
 FRAME_MS = 700
 FRAME_REPEAT = 2     # copies of each scroll position; higher = slower scroll
-HOLD_FRAMES = 10     # pause at the start and at the end of each pass
+HOLD_FRAMES = 10     # pause once the text has scrolled in to the left edge
+BLANK_FRAMES = 3     # blank frames at the end of each pass; new data is sent here
 MAX_FRAMES = 200     # cap on GIF length; FRAME_REPEAT is lowered to fit
 BOLD = True          # thicker letters (draws every glyph twice, 1px apart)
 
@@ -159,17 +162,21 @@ def render_frame(rows: list, x: int) -> Image.Image:
     return img
 
 
-def build_gif(path: str, rows: list) -> None:
-    """rows = [(text, color), (text, color)]; each row is 16px tall."""
+def build_gif(path: str, rows: list) -> float:
+    """rows = [(text, color), (text, color)]; each row is 16px tall.
+
+    Returns how long one pass of the animation takes, in seconds.
+    """
     measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     text_w = max(int(measure.textlength(t, font=FONT)) for t, _ in rows)
     text_w += 1 if BOLD else 0
 
-    # Scroll from x=0 until the END of the text reaches the right edge.
-    end_x = min(0, SIZE - text_w)
-    xs = list(range(0, end_x, -SCROLL_STEP_PX)) + [end_x]
-    if end_x < 0:
-        xs = [0] * HOLD_FRAMES + xs + [end_x] * HOLD_FRAMES
+    # Scroll in from the right edge to x=0, pause, then scroll out until the
+    # last column of the text has left the screen. Both ends are blank, so the
+    # loop restarts without a jump.
+    scroll_in = list(range(SIZE, 0, -SCROLL_STEP_PX))
+    scroll_out = list(range(0, -text_w, -SCROLL_STEP_PX))
+    xs = scroll_in + [0] * HOLD_FRAMES + scroll_out + [-text_w] * BLANK_FRAMES
 
     repeat = max(1, min(FRAME_REPEAT, MAX_FRAMES // len(xs)))
 
@@ -189,6 +196,15 @@ def build_gif(path: str, rows: list) -> None:
         path, save_all=True, append_images=frames[1:],
         duration=FRAME_MS, loop=0, optimize=False, disposal=2,
     )
+    return len(frames) * FRAME_MS / 1000
+
+
+def wait_for_end_of_pass(sent_at: float, pass_seconds: float) -> None:
+    """Sleep until the animation sent at sent_at reaches the end of a pass."""
+    elapsed = time.monotonic() - sent_at
+    remaining = pass_seconds - (elapsed % pass_seconds)
+    print(f"Waiting {remaining:.0f}s for the current pass to finish")
+    time.sleep(remaining)
 
 
 # ------------------------------------------------------------------------ main
@@ -201,6 +217,8 @@ def main():
     tick_seconds = min(t.poll_seconds for t in tickers)
     gif_path = os.path.join(tempfile.gettempdir(), "btc_iwda_ipixel.gif")
     last_rows = None
+    sent_at = None        # when the current animation started playing
+    pass_seconds = None   # length of one pass of the current animation
 
     with Client(MAC_ADDRESS) as device:
         while True:
@@ -211,9 +229,14 @@ def main():
 
                 # Only re-send when what's displayed changed
                 if rows != last_rows:
+                    new_pass_seconds = build_gif(gif_path, rows)
+                    if sent_at is not None:
+                        # Let the text finish scrolling off before switching.
+                        wait_for_end_of_pass(sent_at, pass_seconds)
                     print("Sending:", " | ".join(text for text, _ in rows))
-                    build_gif(gif_path, rows)
                     device.send_image(gif_path)
+                    sent_at = time.monotonic()
+                    pass_seconds = new_pass_seconds
                     last_rows = rows
                 else:
                     print("Unchanged, skipping send")

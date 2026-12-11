@@ -17,6 +17,9 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ### Changed
 
+- `my_pypixel_v3.py`: the text scrolls in from the right and out to the left
+  until the screen is blank, and new prices are only sent at the end of a
+  pass. This removes the jump back to the start at the end of each pass.
 - The display scripts read the display address from the `MAC_ADDRESS`
   environment variable, and fall back to the address in the file when it is
   not set.
