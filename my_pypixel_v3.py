@@ -4,7 +4,7 @@ BTC (EUR) and IWDA (EUR) on an Action iPixel 32x32 display, one per row:
   row 2: [arrow] IWDA EUR price   (arrow/color = up/down vs the previous close)
 
 Both assets go through the SAME flow: a Ticker holds the fetch function, poll
-interval, decimals and the arrow reference; every Ticker is updated, turned
+interval and the arrow reference; every Ticker is updated, turned
 into display cells, aligned and drawn identically. To add another asset, add
 one more Ticker(...) to the list in main().
 
@@ -33,6 +33,7 @@ import os
 import tempfile
 import time
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 from functools import lru_cache
 from typing import Callable, Optional
 
@@ -108,7 +109,6 @@ class Ticker:
     label: str                           # text on the display, e.g. "BTC"
     fetch: Callable[[], tuple]           # () -> (price, previous_close or None)
     poll_seconds: float                  # how often to fetch this asset
-    decimals: int                        # digits after the decimal point
     vs_previous_fetch: bool              # arrow vs last fetch (True) or vs previous close (False)
     price: Optional[float] = None
     reference: Optional[float] = None    # what the arrow compares against
@@ -132,7 +132,18 @@ class Ticker:
         if self.price is None:
             return NO_CHANGE, self.label, "--", WHITE
         arrow, color = direction(self.price, self.reference)
-        return arrow, self.label, f"{EURO}{self.price:,.{self.decimals}f}", color
+        return arrow, self.label, format_price(self.price), color
+
+
+def format_price(value: float) -> str:
+    """Euro price with a dot as the decimal separator, rounded to 2 places.
+
+    No thousands separator: 87123 -> "€87123.00", 104.325 -> "€104.33".
+    Rounds half up (Decimal), so values like 2.675 don't round down because
+    of how floats are stored.
+    """
+    rounded = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return f"{EURO}{rounded}"
 
 
 def direction(current, reference):
@@ -242,8 +253,8 @@ def wait_for_end_of_pass(sent_at: float, pass_seconds: float) -> None:
 
 def main():
     tickers = [
-        Ticker("BTC", fetch_btc_eur, BTC_POLL_SECONDS, decimals=0, vs_previous_fetch=True),
-        Ticker("IWDA", fetch_iwda, IWDA_POLL_SECONDS, decimals=2, vs_previous_fetch=False),
+        Ticker("BTC", fetch_btc_eur, BTC_POLL_SECONDS, vs_previous_fetch=True),
+        Ticker("IWDA", fetch_iwda, IWDA_POLL_SECONDS, vs_previous_fetch=False),
     ]
     tick_seconds = min(t.poll_seconds for t in tickers)
     gif_path = os.path.join(tempfile.gettempdir(), "btc_iwda_ipixel.gif")
