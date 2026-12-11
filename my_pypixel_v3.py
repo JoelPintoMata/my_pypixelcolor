@@ -9,7 +9,7 @@ into display cells, aligned and drawn identically. To add another asset, add
 one more Ticker(...) to the list in main().
 
 Layout: every row has three fixed-width columns, in pixels: the arrow
-(ARROW_PX), the symbol (SYMBOL_PX) and the price. Each cell is drawn at its
+(ARROW_PX), the symbol (SYMBOL_PX) and the value, which is right-aligned. Each cell is drawn at its
 column's x position, so the arrows, symbols and prices start at the same x on
 both rows. The arrow slot is blank when the value hasn't moved.
 
@@ -262,39 +262,50 @@ COLUMNS_X = (0, ARROW_PX, ARROW_PX + SYMBOL_PX)   # arrow, symbol, price
 
 
 @lru_cache(maxsize=None)
-def ink_left(text: str) -> int:
-    """Blank columns before the first lit pixel of text.
+def ink_box(text: str) -> tuple:
+    """(first, last + 1) lit pixel column of text drawn at x=0; (0, 0) if blank.
 
-    UNIFONT glyphs don't all start at the same x inside their 8px cell (an "I"
-    starts 1px later than a "B", a down arrow 1px later than an up arrow).
-    Subtracting this offset makes every cell start exactly at its column.
+    UNIFONT glyphs don't all start or end at the same x inside their 8px cell
+    (an "I" starts 1px later than a "B", a down arrow 1px later than an up
+    arrow). Aligning on the lit pixels instead of the cell edges makes every
+    column line up exactly.
     """
     img = Image.new("1", (16 * max(1, len(text)), 16))
     d = ImageDraw.Draw(img)
     d.fontmode = "1"
     d.text((0, 0), text, font=FONT, fill=1)
     box = img.getbbox()
-    return box[0] if box else 0
+    return (box[0], box[2]) if box else (0, 0)
+
+
+def value_width(rows: list) -> int:
+    """Width of the value column: the widest value's lit pixels."""
+    return max(right - left for left, right in (ink_box(v) for _, _, v, _ in rows))
 
 
 def render_frame(rows: list, x: int) -> Image.Image:
+    """Arrow and symbol are left-aligned in their columns; the value is
+    right-aligned, so all values end at the same pixel."""
     img = Image.new("RGB", (SIZE, SIZE), (0, 0, 0))
     d = ImageDraw.Draw(img)
     d.fontmode = "1"  # crisp pixels, no anti-aliasing
-    for i, (*cells, color) in enumerate(rows):
-        for text, col_x in zip(cells, COLUMNS_X):
-            tx = x + col_x - ink_left(text)
-            d.text((tx, i * 16), text, font=FONT, fill=color)
+    value_right = COLUMNS_X[2] + value_width(rows)
+    for i, (arrow, label, value, color) in enumerate(rows):
+        cells = [
+            (arrow, COLUMNS_X[0] - ink_box(arrow)[0]),
+            (label, COLUMNS_X[1] - ink_box(label)[0]),
+            (value, value_right - ink_box(value)[1]),
+        ]
+        for text, tx in cells:
+            d.text((x + tx, i * 16), text, font=FONT, fill=color)
             if BOLD:  # double-strike: same text again, 1px to the right
-                d.text((tx + 1, i * 16), text, font=FONT, fill=color)
+                d.text((x + tx + 1, i * 16), text, font=FONT, fill=color)
     return img
 
 
 def rows_width(rows: list) -> int:
     """Width in pixels of the widest row."""
-    measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-    price_w = max(int(measure.textlength(price, font=FONT)) for _, _, price, _ in rows)
-    return COLUMNS_X[2] + price_w + (1 if BOLD else 0)
+    return COLUMNS_X[2] + value_width(rows) + (1 if BOLD else 0)
 
 
 def build_gif(path: str, rows: list) -> float:
