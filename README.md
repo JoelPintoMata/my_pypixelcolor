@@ -24,9 +24,33 @@ iPixel 32x32 LED matrix over Bluetooth Low Energy (BLE), using the
 ## Setup
 
 ```bash
-python3 -m venv ./venv
-source ./venv/bin/activate
-pip install -r requirements.txt
+python3 -m venv venv
+source venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+`python -m pip` runs the pip that belongs to the venv's Python, so a pyenv
+`pip` shim or another `pip` on your `PATH` can't get in the way.
+
+### Troubleshooting: `bad interpreter: No such file or directory`
+
+If `pip` fails with an error like this:
+
+```
+venv/bin/pip: bad interpreter: /old/path/venv/bin/python3.13: no such file or directory
+```
+
+the `venv` folder was created when the project was in another folder (or with
+a Python that has since been removed), and it still points to the old Python.
+A venv can't be moved, and running `python3 -m venv venv` again doesn't fix an
+existing one. Delete it and create a new one:
+
+```bash
+deactivate 2>/dev/null
+rm -rf venv
+python3 -m venv venv
+source venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
 ## Step 1: find your display's address with `scan_ble.py`
