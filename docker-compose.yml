@@ -1,0 +1,14 @@
+# Linux hosts only: the container uses the host's Bluetooth through BlueZ.
+# Usage:
+#   MAC_ADDRESS=AA:BB:CC:DD:EE:FF docker compose up -d
+services:
+  display:
+    build: .
+    image: my-pypixelcolor
+    command: ["${SCRIPT:-my_pypixel_v3.py}"]
+    environment:
+      MAC_ADDRESS: ${MAC_ADDRESS:?set MAC_ADDRESS to your display's Bluetooth address}
+    network_mode: host
+    volumes:
+      - /var/run/dbus:/var/run/dbus:ro
+    restart: unless-stopped

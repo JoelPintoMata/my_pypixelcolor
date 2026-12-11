@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to this project are recorded here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The project has no version numbers yet, so released changes are grouped by date.
+
+## [Unreleased]
+
+### Added
+
+- `Dockerfile`, `.dockerignore` and `docker-compose.yml` to run the scripts in a
+  container on a Linux host, using the host's Bluetooth through BlueZ and D-Bus.
+- `requirements.txt` listing the Python dependencies, with `pypixelcolor`
+  pinned to 0.5.0.
+- This changelog.
+
+### Changed
+
+- The display scripts read the display address from the `MAC_ADDRESS`
+  environment variable, and fall back to the address in the file when it is
+  not set.
+- README: setup uses `requirements.txt`, and a new section explains how to run
+  with Docker.
+
+## 2026-11-26
+
+### Added
+
+- `my_pypixel_v1.py`: BTC price as text, with a green/red arrow for the
+  direction since the last fetch.
+- `my_pypixel_v2.py`: the same, drawn as a custom GIF.
+- `my_pypixel_v3.py`: two scrolling rows, BTC/EUR (Binance) and IWDA
+  (Yahoo Finance).
+- `scan_ble.py`: scans for nearby BLE devices and flags likely iPixel
+  displays, to find the address to use.
+- README with setup and usage instructions, replacing the misnamed `REAME.md`.

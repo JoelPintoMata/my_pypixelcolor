@@ -9,7 +9,7 @@ iPixel 32x32 LED matrix over Bluetooth Low Energy (BLE), using the
 ```bash
 python3 -m venv ./venv
 source ./venv/bin/activate
-pip install pypixelcolor requests bleak
+pip install -r requirements.txt
 ```
 
 ## Step 1: find your display's address with `scan_ble.py`
@@ -89,3 +89,56 @@ python3 my_pypixel_v3.py
 
 All three scripts poll free public APIs and need no API key. Stop a script
 with `Ctrl+C`.
+
+Instead of editing `MAC_ADDRESS` in the file, you can set it in the
+environment:
+
+```bash
+MAC_ADDRESS=AA:BB:CC:DD:EE:FF python3 my_pypixel_v3.py
+```
+
+## Running with Docker (Linux only)
+
+The image runs the scripts against the host's Bluetooth stack (BlueZ) through
+the host's D-Bus socket, so it needs a **Linux host** with BlueZ running, such
+as a Raspberry Pi. Docker Desktop on macOS and Windows can't pass Bluetooth
+into a container: on a Mac, run the scripts directly as described above.
+
+Build the image:
+
+```bash
+docker build -t my-pypixelcolor .
+```
+
+Find your display's address:
+
+```bash
+docker run --rm --net=host -v /var/run/dbus:/var/run/dbus:ro \
+  my-pypixelcolor scan_ble.py
+```
+
+Run a display script (`my_pypixel_v3.py` by default; pass another script name
+at the end to run that one):
+
+```bash
+docker run -d --name pixel --restart unless-stopped \
+  --net=host -v /var/run/dbus:/var/run/dbus:ro \
+  -e MAC_ADDRESS=AA:BB:CC:DD:EE:FF \
+  my-pypixelcolor
+```
+
+Or with Docker Compose, which builds the image and restarts it on failure:
+
+```bash
+MAC_ADDRESS=AA:BB:CC:DD:EE:FF docker compose up -d --build
+SCRIPT=my_pypixel_v1.py MAC_ADDRESS=AA:BB:CC:DD:EE:FF docker compose up -d   # another script
+docker compose logs -f
+```
+
+If the container can't connect, check that `bluetoothd` is running on the host
+(`systemctl status bluetooth`) and that no other device, such as the phone
+app, is connected to the display.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).

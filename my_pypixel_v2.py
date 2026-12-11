@@ -20,7 +20,8 @@ from PIL import Image, ImageDraw, ImageFont
 from pypixelcolor import Client
 from pypixelcolor.lib.font_config import UNIFONT_PATH
 
-MAC_ADDRESS = "20937C6B-771E-0791-5446-BE4037419563"  # confirmed working address
+# Set MAC_ADDRESS in the environment to override (used by the Docker image).
+MAC_ADDRESS = os.environ.get("MAC_ADDRESS", "20937C6B-771E-0791-5446-BE4037419563")
 POLL_SECONDS = 3
 
 SIZE = 32
