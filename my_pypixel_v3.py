@@ -33,6 +33,7 @@ import os
 import tempfile
 import time
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Callable, Optional
 
 import requests
@@ -158,15 +159,32 @@ def row_text(row: tuple) -> str:
 COLUMNS_X = (0, ARROW_PX, ARROW_PX + SYMBOL_PX)   # arrow, symbol, price
 
 
+@lru_cache(maxsize=None)
+def ink_left(text: str) -> int:
+    """Blank columns before the first lit pixel of text.
+
+    UNIFONT glyphs don't all start at the same x inside their 8px cell (an "I"
+    starts 1px later than a "B", a down arrow 1px later than an up arrow).
+    Subtracting this offset makes every cell start exactly at its column.
+    """
+    img = Image.new("1", (16 * max(1, len(text)), 16))
+    d = ImageDraw.Draw(img)
+    d.fontmode = "1"
+    d.text((0, 0), text, font=FONT, fill=1)
+    box = img.getbbox()
+    return box[0] if box else 0
+
+
 def render_frame(rows: list, x: int) -> Image.Image:
     img = Image.new("RGB", (SIZE, SIZE), (0, 0, 0))
     d = ImageDraw.Draw(img)
     d.fontmode = "1"  # crisp pixels, no anti-aliasing
     for i, (*cells, color) in enumerate(rows):
         for text, col_x in zip(cells, COLUMNS_X):
-            d.text((x + col_x, i * 16), text, font=FONT, fill=color)
+            tx = x + col_x - ink_left(text)
+            d.text((tx, i * 16), text, font=FONT, fill=color)
             if BOLD:  # double-strike: same text again, 1px to the right
-                d.text((x + col_x + 1, i * 16), text, font=FONT, fill=color)
+                d.text((tx + 1, i * 16), text, font=FONT, fill=color)
     return img
 
 
