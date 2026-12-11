@@ -19,12 +19,22 @@ ends on a blank display and the loop has no visible jump. New prices are only
 sent at the end of a pass, while the screen is blank. The GIF is kept under
 MAX_FRAMES because the display seems to cut off longer animations.
 
-Data sources (both free, no API key):
+Two windows alternate, one scroll pass each:
+  1. prices    : BTC and IWDA in EUR, as above
+  2. sentiment : a fear & greed score (0-100) for each row, with its rating;
+                 arrow/color = direction vs the previous day's score
+
+Data sources (all free, no API key):
   - BTC/EUR : Binance public ticker, pair BTCUSDT, converted to euros with
               usd_to_eur() using the Binance EURUSDT rate
   - IWDA    : Yahoo Finance chart endpoint for IWDA.AS (Euronext Amsterdam, EUR).
               Unofficial endpoint; prices delayed ~15 min, only move while the
               exchange is open.
+  - BTC sentiment  : Crypto Fear & Greed Index by alternative.me
+                     (https://alternative.me/crypto/fear-and-greed-index/)
+  - IWDA sentiment : CNN Fear & Greed Index. It measures the US stock market,
+                     the closest free proxy for MSCI World (IWDA is ~70% US).
+                     Unofficial endpoint used by CNN's own page.
 
 Requirements:
     pip install pypixelcolor requests
@@ -48,6 +58,7 @@ MAC_ADDRESS = os.environ.get("MAC_ADDRESS", "20937C6B-771E-0791-5446-BE403741956
 BTC_POLL_SECONDS = 30
 IWDA_POLL_SECONDS = 60   # the fund only updates while the exchange is open
 FX_POLL_SECONDS = 600    # how often to refresh the USD -> EUR rate
+SENTIMENT_POLL_SECONDS = 1800   # both indexes update about once a day
 
 SIZE = 32
 FONT = ImageFont.truetype(UNIFONT_PATH, 16)
@@ -128,6 +139,28 @@ def fetch_iwda() -> tuple:
     return float(meta["regularMarketPrice"]), float(meta["chartPreviousClose"])
 
 
+def fetch_crypto_fear_greed() -> tuple:
+    r = requests.get("https://api.alternative.me/fng/", params={"limit": 2}, timeout=10)
+    r.raise_for_status()
+    today, yesterday = r.json()["data"][:2]
+    return int(today["value"]), int(yesterday["value"]), today["value_classification"]
+
+
+def fetch_stock_fear_greed() -> tuple:
+    r = requests.get(
+        "https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
+        headers={  # CNN rejects requests that don't look like a browser
+            "User-Agent": "Mozilla/5.0",
+            "Referer": "https://edition.cnn.com/",
+            "Origin": "https://edition.cnn.com",
+        },
+        timeout=10,
+    )
+    r.raise_for_status()
+    fg = r.json()["fear_and_greed"]
+    return round(fg["score"]), round(fg["previous_close"]), fg["rating"]
+
+
 # ---------------------------------------------------------------------- ticker
 
 @dataclass
@@ -159,6 +192,37 @@ class Ticker:
             return NO_CHANGE, self.label, "--", WHITE
         arrow, color = direction(self.price, self.reference)
         return arrow, self.label, format_price(self.price), color
+
+
+@dataclass
+class Sentiment(Ticker):
+    """A fear & greed index: fetch() -> (score, previous_score, rating)."""
+    vs_previous_fetch: bool = False
+    rating: str = ""
+
+    def update(self) -> None:
+        """Fetch if due. On failure keep the last value."""
+        if time.time() - self.last_fetch < self.poll_seconds:
+            return
+        self.last_fetch = time.time()
+        try:
+            score, previous, rating = self.fetch()
+        except Exception as e:
+            print(f"{self.label} sentiment fetch failed (keeping last value): {e}")
+            return
+        self.price, self.reference, self.rating = score, previous, rating
+
+    def row(self) -> tuple:
+        """(arrow, label, "score rating", color) for display."""
+        if self.price is None:
+            return NO_CHANGE, self.label, "--", WHITE
+        arrow, color = direction(self.price, self.reference)
+        return arrow, self.label, f"{self.price} {short_rating(self.rating)}", color
+
+
+def short_rating(rating: str) -> str:
+    """"extreme greed" -> "Ext Greed": short enough to keep the GIF under MAX_FRAMES."""
+    return rating.title().replace("Extreme", "Ext")
 
 
 def format_price(value: float) -> str:
@@ -283,21 +347,22 @@ def main():
         Ticker("BTC", fetch_btc_eur, BTC_POLL_SECONDS, vs_previous_fetch=True),
         Ticker("IWDA", fetch_iwda, IWDA_POLL_SECONDS, vs_previous_fetch=False),
     ]
-    tick_seconds = min(t.poll_seconds for t in tickers)
+    sentiments = [
+        Sentiment("BTC", fetch_crypto_fear_greed, SENTIMENT_POLL_SECONDS),
+        Sentiment("IWDA", fetch_stock_fear_greed, SENTIMENT_POLL_SECONDS),
+    ]
+    windows = [tickers, sentiments]   # shown in turn, one scroll pass each
     gif_path = os.path.join(tempfile.gettempdir(), "btc_iwda_ipixel.gif")
-    last_rows = None
     sent_at = None        # when the current animation started playing
     pass_seconds = None   # length of one pass of the current animation
 
     with Client(MAC_ADDRESS) as device:
         while True:
-            try:
-                for t in tickers:
-                    t.update()
-                rows = build_rows(tickers)
-
-                # Only re-send when what's displayed changed
-                if rows != last_rows:
+            for window in windows:
+                try:
+                    for t in window:
+                        t.update()
+                    rows = build_rows(window)
                     new_pass_seconds = build_gif(gif_path, rows)
                     if sent_at is not None:
                         # Let the text finish scrolling off before switching.
@@ -306,14 +371,9 @@ def main():
                     device.send_image(gif_path)
                     sent_at = time.monotonic()
                     pass_seconds = new_pass_seconds
-                    last_rows = rows
-                else:
-                    print("Unchanged, skipping send")
-
-            except Exception as e:
-                print(f"Error: {e}")
-
-            time.sleep(tick_seconds)
+                except Exception as e:
+                    print(f"Error: {e}")
+                    time.sleep(5)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,9 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ### Added
 
+- `my_pypixel_v3.py`: a market sentiment window shown after the price window.
+  BTC shows the alternative.me Crypto Fear & Greed Index, IWDA the CNN Fear &
+  Greed Index, each with an arrow for the change since the previous day.
 - `Dockerfile`, `.dockerignore` and `docker-compose.yml` to run the scripts in a
   container on a Linux host, using the host's Bluetooth through BlueZ and D-Bus.
 - `requirements.txt` listing the Python dependencies, with `pypixelcolor`
