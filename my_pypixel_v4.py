@@ -1,8 +1,13 @@
 """
-The display's own date and time screen, then BTC (EUR), then IWDA (EUR), on
-an Action iPixel 32x32 display, each on the whole screen, taking turns every
-WINDOW_SECONDS. Nothing scrolls. The clock is the display's built-in clock
-(CLOCK_STYLE, with the date); the price windows look like this:
+A date and time window, then BTC (EUR), then IWDA (EUR), on an Action iPixel
+32x32 display, each on the whole screen, taking turns every WINDOW_SECONDS.
+Nothing scrolls. Every window is drawn here as an image, the clock too:
+
+       SUN         <- weekday
+      23:07        <- time, 24h
+      20 DEC       <- date
+
+The price windows look like this:
 
       ▲ BTC        <- symbol + name, centered
      87123.5       <- price, centered, rounded to fit the line
@@ -50,11 +55,10 @@ IWDA_POLL_SECONDS = 60   # the fund only updates while the exchange is open
 FX_POLL_SECONDS = 600    # how often to refresh the USD -> EUR rate
 WINDOW_SECONDS = 10      # how long each window (clock, BTC, IWDA) stays on screen
 
-# The display's built-in date and time screen, shown before the prices.
+# Date and time window, shown before the prices.
 SHOW_CLOCK = True
-CLOCK_STYLE = 1          # 0-8, the display's built-in clock styles
-SHOW_DATE = True
-FORMAT_24 = True
+CLOCK_COLOR = (255, 255, 255)
+DATE_COLOR = (0, 160, 255)   # weekday and date lines
 LOOP_SECONDS = 1         # how often to check for a new price or a turn change
 
 SIZE = 32
@@ -95,6 +99,22 @@ GLYPHS = {
     "I": ["###", ".#.", ".#.", ".#.", "###"],
     "T": ["###", ".#.", ".#.", ".#.", ".#."],
     "W": ["#...#", "#...#", "#.#.#", "#.#.#", ".#.#."],
+    # The rest of the letters are for the weekday and month names.
+    "E": ["###", "#..", "##.", "#..", "###"],
+    "F": ["###", "#..", "##.", "#..", "#.."],
+    "G": [".##", "#..", "#.#", "#.#", ".##"],
+    "H": ["#.#", "#.#", "###", "#.#", "#.#"],
+    "J": ["..#", "..#", "..#", "#.#", ".#."],
+    "L": ["#..", "#..", "#..", "#..", "###"],
+    "M": ["#...#", "##.##", "#.#.#", "#...#", "#...#"],
+    "N": ["#..#", "##.#", "#.##", "#..#", "#..#"],
+    "O": [".#.", "#.#", "#.#", "#.#", ".#."],
+    "P": ["##.", "#.#", "##.", "#..", "#.."],
+    "R": ["##.", "#.#", "##.", "#.#", "#.#"],
+    "S": [".##", "#..", ".#.", "..#", "##."],
+    "U": ["#.#", "#.#", "#.#", "#.#", "###"],
+    "V": ["#.#", "#.#", "#.#", "#.#", ".#."],
+    "Y": ["#.#", "#.#", ".#.", ".#.", ".#."],
 }
 
 # Direction symbols, 5x5.
@@ -119,6 +139,7 @@ BIG_DIGITS = {
     "9": [".##.", "#..#", "#..#", ".###", "...#", "...#", ".##."],
     "-": ["....", "....", "....", "####", "....", "....", "...."],
     ".": [".", ".", ".", ".", ".", ".", "#"],
+    ":": [".", ".", "#", ".", "#", ".", "."],
 }
 
 
@@ -292,17 +313,25 @@ def describe(row: tuple) -> str:
 # ----------------------------------------------------------------------- clock
 
 CLOCK = "clock"   # marks the clock's turn in the list of windows
+WEEKDAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+          "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 
 
-def show_clock(device) -> None:
-    """Switch the display to its built-in date and time screen.
+def clock_screen() -> tuple:
+    """What the clock window shows now: (weekday, "HH:MM", "DD MON")."""
+    now = time.localtime()
+    return (WEEKDAYS[now.tm_wday], time.strftime("%H:%M", now),
+            f"{now.tm_mday} {MONTHS[now.tm_mon - 1]}")
 
-    The time is sent first, so the clock is right even after the display lost
-    power; set_clock_mode() sends today's date from this computer.
-    """
-    print("Sending: clock")
-    device.set_time()
-    device.set_clock_mode(style=CLOCK_STYLE, show_date=SHOW_DATE, format_24=FORMAT_24)
+
+def render_clock(row: tuple) -> Image.Image:
+    weekday, hhmm, date = row
+    img = Image.new("RGB", (SIZE, SIZE), (0, 0, 0))
+    draw_text(img, weekday, centered_x(text_width(weekday)), 3, DATE_COLOR)
+    draw_text(img, hhmm, centered_x(text_width(hhmm, BIG_DIGITS)), 12, CLOCK_COLOR, BIG_DIGITS)
+    draw_text(img, date, centered_x(text_width(date)), 23, DATE_COLOR)
+    return img
 
 
 # ------------------------------------------------------------------------ main
@@ -328,16 +357,18 @@ def main():
                     turn_started = time.monotonic()
                 window = windows[turn]
                 if window is CLOCK:
-                    if shown is not CLOCK:
-                        show_clock(device)
-                        shown = CLOCK
+                    row = clock_screen()
+                    image = render_clock
+                    text = " ".join(row)
                 else:
                     row = screen(window)
-                    if row != shown:
-                        render(row).save(png_path)
-                        print("Sending:", describe(row))
-                        device.send_image(png_path)
-                        shown = row
+                    image = render
+                    text = describe(row)
+                if row != shown:   # also redraws the clock when the minute changes
+                    image(row).save(png_path)
+                    print("Sending:", text)
+                    device.send_image(png_path)
+                    shown = row
             except Exception as e:
                 print(f"Error: {e}")
             time.sleep(LOOP_SECONDS)

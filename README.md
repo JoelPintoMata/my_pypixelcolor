@@ -133,7 +133,7 @@ the top of each file, which you can also edit there.
 | `my_pypixel_v1.py` | BTC price as text, with a green/red arrow for the direction since the last fetch |
 | `my_pypixel_v2.py` | The same, drawn as a custom GIF |
 | `my_pypixel_v3.py` | Two scrolling rows: BTC/EUR (Binance) and IWDA (Yahoo Finance, ~15 min delayed), alternating with a market sentiment window (see below) |
-| `my_pypixel_v4.py` | The display's date and time screen, then BTC/EUR, then IWDA, each on the whole screen in turn. The price windows show ▲ (up), ▼ (down) or = (same), the name, and the price rounded to fit one line. Nothing scrolls |
+| `my_pypixel_v4.py` | A date and time window, then BTC/EUR, then IWDA, each on the whole screen in turn. The price windows show ▲ (up), ▼ (down) or = (same), the name, and the price rounded to fit one line. Nothing scrolls |
 
 v3 alternates two windows, one scroll pass each: the prices, then a fear &
 greed score (0-100) and rating for each row. The arrow shows the direction
@@ -160,8 +160,7 @@ Other settings are constants at the top of each script:
 | `ARROW_PX` | v3 | 8 | Width of the up/down arrow column, in pixels |
 | `SYMBOL_PX` | v3 | 40 | Width of the symbol column (BTC, IWDA), in pixels; the price starts after it |
 | `WINDOW_SECONDS` | v4 | 10 | How long each window (clock, BTC, IWDA) stays on screen |
-| `SHOW_CLOCK` | v4 | `True` | Show the display's date and time screen before the prices |
-| `CLOCK_STYLE` | v4 | 1 | Which built-in clock style (0-8) to use |
+| `SHOW_CLOCK` | v4 | `True` | Show the date and time window before the prices |
 
 ## Running with Docker (Linux only)
 

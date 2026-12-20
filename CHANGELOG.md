@@ -9,6 +9,10 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ### Changed
 
+- `my_pypixel_v4.py`: the date and time window is drawn as an image (weekday,
+  24h time, date), like the price windows, instead of switching the display
+  to its built-in clock mode, which didn't show up. `CLOCK_STYLE`,
+  `SHOW_DATE` and `FORMAT_24` are removed.
 - `my_pypixel_v4.py`: the display's built-in date and time screen is back in
   the rotation, before BTC and IWDA (`SHOW_CLOCK`, `CLOCK_STYLE`,
   `SHOW_DATE`, `FORMAT_24`). The time is sent each time it comes round.
