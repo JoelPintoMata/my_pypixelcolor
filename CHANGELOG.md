@@ -9,6 +9,9 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ### Added
 
+- `my_pypixel_v4.py`: `SEPARATE_WINDOWS` option. When `True`, BTC and IWDA
+  each get the whole screen in turn, every `WINDOW_SECONDS` (10), with the
+  whole-number part of the price in bigger 4x7 digits and the decimals below.
 - `my_pypixel_v4.py`: BTC/EUR and IWDA in one still 32x32 window instead of
   scrolling text. Each asset shows a ▲ (up, green), ▼ (down, red) or = (same,
   white) symbol, its name and its price, in a built-in 3x5 pixel font. The
