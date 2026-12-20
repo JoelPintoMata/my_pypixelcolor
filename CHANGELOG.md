@@ -9,6 +9,9 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ### Changed
 
+- `my_pypixel_v4.py`: the display's built-in date and time screen is back in
+  the rotation, before BTC and IWDA (`SHOW_CLOCK`, `CLOCK_STYLE`,
+  `SHOW_DATE`, `FORMAT_24`). The time is sent each time it comes round.
 - `my_pypixel_v4.py`: each asset always gets its own full-screen window, in
   turn every `WINDOW_SECONDS`; the shared two-asset window and the
   `SEPARATE_WINDOWS` setting are removed. The price is on one line, rounded

@@ -1,8 +1,8 @@
 """
-BTC (EUR) and IWDA (EUR) on an Action iPixel 32x32 display, one asset at a
-time, as still windows like the display's own date and time screen. Nothing
-scrolls. Each asset gets the whole screen and they take turns every
-WINDOW_SECONDS:
+The display's own date and time screen, then BTC (EUR), then IWDA (EUR), on
+an Action iPixel 32x32 display, each on the whole screen, taking turns every
+WINDOW_SECONDS. Nothing scrolls. The clock is the display's built-in clock
+(CLOCK_STYLE, with the date); the price windows look like this:
 
       ▲ BTC        <- symbol + name, centered
      87123.5       <- price, centered, rounded to fit the line
@@ -48,7 +48,13 @@ MAC_ADDRESS = os.environ.get("MAC_ADDRESS", "20937C6B-771E-0791-5446-BE403741956
 BTC_POLL_SECONDS = 30
 IWDA_POLL_SECONDS = 60   # the fund only updates while the exchange is open
 FX_POLL_SECONDS = 600    # how often to refresh the USD -> EUR rate
-WINDOW_SECONDS = 10      # how long each asset stays on screen
+WINDOW_SECONDS = 10      # how long each window (clock, BTC, IWDA) stays on screen
+
+# The display's built-in date and time screen, shown before the prices.
+SHOW_CLOCK = True
+CLOCK_STYLE = 1          # 0-8, the display's built-in clock styles
+SHOW_DATE = True
+FORMAT_24 = True
 LOOP_SECONDS = 1         # how often to check for a new price or a turn change
 
 SIZE = 32
@@ -283,6 +289,22 @@ def describe(row: tuple) -> str:
     return f"{marks[trend]} {label} {price}"
 
 
+# ----------------------------------------------------------------------- clock
+
+CLOCK = "clock"   # marks the clock's turn in the list of windows
+
+
+def show_clock(device) -> None:
+    """Switch the display to its built-in date and time screen.
+
+    The time is sent first, so the clock is right even after the display lost
+    power; set_clock_mode() sends today's date from this computer.
+    """
+    print("Sending: clock")
+    device.set_time()
+    device.set_clock_mode(style=CLOCK_STYLE, show_date=SHOW_DATE, format_24=FORMAT_24)
+
+
 # ------------------------------------------------------------------------ main
 
 def main():
@@ -290,9 +312,10 @@ def main():
         Ticker("BTC", fetch_btc_eur, BTC_POLL_SECONDS, vs_previous_fetch=True),
         Ticker("IWDA", fetch_iwda, IWDA_POLL_SECONDS, vs_previous_fetch=False),
     ]
+    windows = ([CLOCK] if SHOW_CLOCK else []) + tickers   # shown in turn
     png_path = os.path.join(tempfile.gettempdir(), "btc_iwda_window.png")
     shown = None          # what is on the display now
-    turn = -1             # index of the asset on screen
+    turn = -1             # index of the window on screen
     turn_started = 0.0
 
     with Client(MAC_ADDRESS) as device:
@@ -301,14 +324,20 @@ def main():
                 for t in tickers:
                     t.update()
                 if time.monotonic() - turn_started >= WINDOW_SECONDS:
-                    turn = (turn + 1) % len(tickers)
+                    turn = (turn + 1) % len(windows)
                     turn_started = time.monotonic()
-                row = screen(tickers[turn])
-                if row != shown:
-                    render(row).save(png_path)
-                    print("Sending:", describe(row))
-                    device.send_image(png_path)
-                    shown = row
+                window = windows[turn]
+                if window is CLOCK:
+                    if shown is not CLOCK:
+                        show_clock(device)
+                        shown = CLOCK
+                else:
+                    row = screen(window)
+                    if row != shown:
+                        render(row).save(png_path)
+                        print("Sending:", describe(row))
+                        device.send_image(png_path)
+                        shown = row
             except Exception as e:
                 print(f"Error: {e}")
             time.sleep(LOOP_SECONDS)
