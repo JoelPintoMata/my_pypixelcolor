@@ -133,7 +133,7 @@ the top of each file, which you can also edit there.
 | `my_pypixel_v1.py` | BTC price as text, with a green/red arrow for the direction since the last fetch |
 | `my_pypixel_v2.py` | The same, drawn as a custom GIF |
 | `my_pypixel_v3.py` | Two scrolling rows: BTC/EUR (Binance) and IWDA (Yahoo Finance, ~15 min delayed), alternating with a market sentiment window (see below) |
-| `my_pypixel_v4.py` | BTC/EUR and IWDA in one still window, like the display's date and time screen: each with ▲ (up), ▼ (down) or = (same), and the price. Nothing scrolls; the image is only resent when it changes |
+| `my_pypixel_v4.py` | BTC/EUR and IWDA as still windows, like the display's date and time screen, one asset at a time: ▲ (up), ▼ (down) or = (same), the name, and the price rounded to fit one line. Nothing scrolls |
 
 v3 alternates two windows, one scroll pass each: the prices, then a fear &
 greed score (0-100) and rating for each row. The arrow shows the direction
@@ -159,8 +159,7 @@ Other settings are constants at the top of each script:
 | `BOLD` | v3 | `True` | Thicker letters |
 | `ARROW_PX` | v3 | 8 | Width of the up/down arrow column, in pixels |
 | `SYMBOL_PX` | v3 | 40 | Width of the symbol column (BTC, IWDA), in pixels; the price starts after it |
-| `SEPARATE_WINDOWS` | v4 | `False` | `True` gives each asset the whole screen, with a bigger price, and switches between them |
-| `WINDOW_SECONDS` | v4 | 10 | With `SEPARATE_WINDOWS`, how long each asset stays on screen |
+| `WINDOW_SECONDS` | v4 | 10 | How long each asset stays on screen |
 
 ## Running with Docker (Linux only)
 

@@ -1,12 +1,11 @@
 """
-BTC (EUR) and IWDA (EUR) on an Action iPixel 32x32 display, as one still
-window, like the display's own date and time screen. Nothing scrolls:
+BTC (EUR) and IWDA (EUR) on an Action iPixel 32x32 display, one asset at a
+time, as still windows like the display's own date and time screen. Nothing
+scrolls. Each asset gets the whole screen and they take turns every
+WINDOW_SECONDS:
 
-    ▲ BTC          <- symbol + name
-     87123.00      <- price, right-aligned
-    ─────────
-    = IWDA
-       104.33
+      ▲ BTC        <- symbol + name, centered
+     87123.5       <- price, centered, rounded to fit the line
 
 The symbol and the price are colored by direction:
   ▲ green  = up
@@ -16,20 +15,11 @@ The symbol and the price are colored by direction:
   BTC  : vs the price at the previous fetch (same as v3)
   IWDA : vs the previous close (same as v3)
 
-The text uses a small built-in 3x5 pixel font so a full price such as
-"87123.00" fits on the 32px wide screen. If a price is still too wide (BTC
-above 100000), it is shown without decimals.
+The name uses a small built-in 3x5 pixel font, the price bigger 4x7 digits.
+The price is rounded to as many decimals (2, 1 or none) as fit on its 32px
+line; if it doesn't fit even without decimals, it is drawn in the small font.
 
-A new image is only sent when something on the screen changes, so the display
-isn't redrawn for nothing.
-
-Separate windows (SEPARATE_WINDOWS = True): instead of sharing the screen,
-each asset gets the whole display, and they take turns every WINDOW_SECONDS.
-The price is drawn bigger, with the decimals on a line below it:
-
-    ▲ BTC
-     87123        <- 4x7 digits
-       .00
+A new image is only sent when what's on the screen changes.
 
 Data sources (free, no API key), same as v3:
   - BTC/EUR : Binance public ticker, pair BTCUSDT, converted to euros with the
@@ -58,27 +48,20 @@ MAC_ADDRESS = os.environ.get("MAC_ADDRESS", "20937C6B-771E-0791-5446-BE403741956
 BTC_POLL_SECONDS = 30
 IWDA_POLL_SECONDS = 60   # the fund only updates while the exchange is open
 FX_POLL_SECONDS = 600    # how often to refresh the USD -> EUR rate
-LOOP_SECONDS = 5         # how often to check whether a fetch is due
+WINDOW_SECONDS = 10      # how long each asset stays on screen
+LOOP_SECONDS = 1         # how often to check for a new price or a turn change
 
 SIZE = 32
 WHITE = (255, 255, 255)
 GREEN = (0, 255, 0)
 RED = (255, 0, 0)
-DIVIDER = (60, 60, 60)   # dim line between the two assets; None to hide it
 
-# Layout, in pixels. Each block is a name line and a price line, 5px tall.
-BLOCK_Y = (1, 18)        # top of the BTC and IWDA blocks
-PRICE_DY = 7             # price line, below the name line
-DIVIDER_Y = 15
-LABEL_X = 7              # name starts here, after the 5px symbol and a gap
+# Layout, in pixels. Both lines are centered horizontally.
+LABEL_Y = 8              # top of the symbol + name line (5px tall)
+PRICE_Y = 17             # top of the price line (7px tall)
+SYMBOL_GAP = 2           # pixels between the symbol and the name
 
 UP, DOWN, SAME = "up", "down", "same"
-
-# One full-screen window per asset, shown in turn, instead of both on one screen.
-SEPARATE_WINDOWS = False
-WINDOW_SECONDS = 10      # how long each asset stays on screen
-BIG_Y = 11               # top of the big whole-number part of the price
-DECIMALS_Y = 22          # top of the decimals line
 
 
 # ------------------------------------------------------------------------ font
@@ -112,7 +95,7 @@ GLYPHS = {
 SYMBOLS = {
     UP:   [".....", "..#..", ".###.", "#####", "....."],
     DOWN: [".....", "#####", ".###.", "..#..", "....."],
-    SAME: [".....", "#####", ".....", "#####", "....."],
+    SAME: ["...", "###", "...", "###", "..."],
 }
 
 
@@ -129,13 +112,14 @@ BIG_DIGITS = {
     "8": [".##.", "#..#", "#..#", ".##.", "#..#", "#..#", ".##."],
     "9": [".##.", "#..#", "#..#", ".###", "...#", "...#", ".##."],
     "-": ["....", "....", "....", "####", "....", "....", "...."],
+    ".": [".", ".", ".", ".", ".", ".", "#"],
 }
 
 
-def text_width(text: str) -> int:
+def text_width(text: str, glyphs=GLYPHS) -> int:
     if not text:
         return 0
-    return sum(len(GLYPHS[c][0]) for c in text) + len(text) - 1
+    return sum(len(glyphs[c][0]) for c in text) + len(text) - 1
 
 
 def draw_bitmap(img: Image.Image, bitmap: list, x: int, y: int, color) -> None:
@@ -152,8 +136,17 @@ def draw_text(img: Image.Image, text: str, x: int, y: int, color, glyphs=GLYPHS)
         x += len(glyph[0]) + 1
 
 
-def big_text_width(text: str) -> int:
-    return len(text) * 5 - 1 if text else 0
+def centered_x(width: int) -> int:
+    return (SIZE - width) // 2
+
+
+def draw_label_line(img: Image.Image, trend: str, label: str, y: int, color) -> None:
+    """Symbol + name, centered as one line."""
+    symbol = SYMBOLS[trend]
+    width = len(symbol[0]) + SYMBOL_GAP + text_width(label)
+    x = centered_x(width)
+    draw_bitmap(img, symbol, x, y, color)
+    draw_text(img, label, x + len(symbol[0]) + SYMBOL_GAP, y, WHITE)
 
 
 # ---------------------------------------------------------------- data sources
@@ -240,17 +233,18 @@ def direction(current, reference) -> str:
     return UP if current > reference else DOWN
 
 
-def format_price(value: Optional[float]) -> str:
-    """Price with a dot decimal, 2 places, rounded half up: 104.325 -> "104.33".
+def format_price(value: Optional[float], glyphs=GLYPHS) -> str:
+    """Price with a dot decimal, rounded half up to as many places as fit.
 
-    Falls back to no decimals when 2 places don't fit on the screen, and to
-    "--" when there is no price yet.
+    Tries 2 decimals, then 1, then none, and keeps the first that fits on one
+    32px line in the given font: 104.325 -> "104.33", and in the big font
+    87123.456 -> "87123.5". "--" when there is no price yet.
     """
     if value is None:
         return "--"
-    for places in ("0.01", "1"):
+    for places in ("0.01", "0.1", "1"):
         text = str(Decimal(str(value)).quantize(Decimal(places), rounding=ROUND_HALF_UP))
-        if text_width(text) <= SIZE:
+        if text_width(text, glyphs) <= SIZE:
             return text
     return text
 
@@ -260,60 +254,33 @@ def format_price(value: Optional[float]) -> str:
 COLORS = {UP: GREEN, DOWN: RED, SAME: WHITE}
 
 
-def screen(tickers: list) -> tuple:
-    """What the window shows: one (label, direction, price_text) per ticker.
+def screen(t: Ticker) -> tuple:
+    """What the window shows: (label, direction, price_text).
 
     Two equal screens look identical, so this is also what decides whether a
     new image needs to be sent.
     """
-    return tuple((t.label, t.direction(), format_price(t.price)) for t in tickers)
+    return t.label, t.direction(), format_price(t.price, BIG_DIGITS)
 
 
-def screen_single(t: Ticker) -> tuple:
-    """(label, direction, price_text) for one asset on its own window.
-
-    Always 2 decimals here (they go on their own line), "--" with no price.
-    """
-    if t.price is None:
-        return t.label, SAME, "--"
-    price = Decimal(str(t.price)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return t.label, t.direction(), str(price)
-
-
-def render(rows: tuple) -> Image.Image:
-    img = Image.new("RGB", (SIZE, SIZE), (0, 0, 0))
-    for (label, trend, price), y in zip(rows, BLOCK_Y):
-        color = COLORS[trend]
-        draw_bitmap(img, SYMBOLS[trend], 0, y, color)
-        draw_text(img, label, LABEL_X, y, WHITE)
-        draw_text(img, price, SIZE - text_width(price), y + PRICE_DY, color)
-    if DIVIDER:
-        for x in range(SIZE):
-            img.putpixel((x, DIVIDER_Y), DIVIDER)
-    return img
-
-
-def render_single(row: tuple) -> Image.Image:
-    """One asset on the whole screen: symbol + name, big price, decimals below."""
+def render(row: tuple) -> Image.Image:
+    """One asset on the whole screen: symbol + name, then the price."""
     label, trend, price = row
     color = COLORS[trend]
     img = Image.new("RGB", (SIZE, SIZE), (0, 0, 0))
-    draw_bitmap(img, SYMBOLS[trend], 0, BLOCK_Y[0], color)
-    draw_text(img, label, LABEL_X, BLOCK_Y[0], WHITE)
-    whole, _, decimals = price.partition(".")
-    if big_text_width(whole) <= SIZE:
-        draw_text(img, whole, SIZE - big_text_width(whole), BIG_Y, color, BIG_DIGITS)
-    else:  # too many digits for the big font: fall back to the small one
-        draw_text(img, whole, SIZE - text_width(whole), BIG_Y + 1, color)
-    if decimals:
-        tail = "." + decimals
-        draw_text(img, tail, SIZE - text_width(tail), DECIMALS_Y, color)
+    draw_label_line(img, trend, label, LABEL_Y, color)
+    if text_width(price, BIG_DIGITS) <= SIZE:
+        draw_text(img, price, centered_x(text_width(price, BIG_DIGITS)),
+                  PRICE_Y, color, BIG_DIGITS)
+    else:  # too wide even without decimals: use the small font
+        draw_text(img, price, centered_x(text_width(price)), PRICE_Y + 1, color)
     return img
 
 
-def describe(rows: tuple) -> str:
+def describe(row: tuple) -> str:
+    label, trend, price = row
     marks = {UP: "^", DOWN: "v", SAME: "="}
-    return " | ".join(f"{marks[trend]} {label} {price}" for label, trend, price in rows)
+    return f"{marks[trend]} {label} {price}"
 
 
 # ------------------------------------------------------------------------ main
@@ -324,8 +291,8 @@ def main():
         Ticker("IWDA", fetch_iwda, IWDA_POLL_SECONDS, vs_previous_fetch=False),
     ]
     png_path = os.path.join(tempfile.gettempdir(), "btc_iwda_window.png")
-    shown = None   # what is on the display now
-    turn = 0       # separate windows: which asset is on screen
+    shown = None          # what is on the display now
+    turn = -1             # index of the asset on screen
     turn_started = 0.0
 
     with Client(MAC_ADDRESS) as device:
@@ -333,21 +300,18 @@ def main():
             try:
                 for t in tickers:
                     t.update()
-                rows = screen(tickers)
-                if SEPARATE_WINDOWS:
-                    if time.monotonic() - turn_started >= WINDOW_SECONDS:
-                        turn = (turn + 1) % len(tickers) if shown else 0
-                        turn_started = time.monotonic()
-                    rows = (screen_single(tickers[turn]),)
-                if rows != shown:
-                    img = render_single(rows[0]) if SEPARATE_WINDOWS else render(rows)
-                    img.save(png_path)
-                    print("Sending:", describe(rows))
+                if time.monotonic() - turn_started >= WINDOW_SECONDS:
+                    turn = (turn + 1) % len(tickers)
+                    turn_started = time.monotonic()
+                row = screen(tickers[turn])
+                if row != shown:
+                    render(row).save(png_path)
+                    print("Sending:", describe(row))
                     device.send_image(png_path)
-                    shown = rows
+                    shown = row
             except Exception as e:
                 print(f"Error: {e}")
-            time.sleep(1 if SEPARATE_WINDOWS else LOOP_SECONDS)
+            time.sleep(LOOP_SECONDS)
 
 
 if __name__ == "__main__":
