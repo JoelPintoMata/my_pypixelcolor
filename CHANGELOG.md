@@ -7,6 +7,14 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ## [Unreleased]
 
+### Changed
+
+- `my_pypixel_v4.py`: each asset always gets its own full-screen window, in
+  turn every `WINDOW_SECONDS`; the shared two-asset window and the
+  `SEPARATE_WINDOWS` setting are removed. The price is on one line, rounded
+  to as many decimals as fit, both lines are centered, and the "same" symbol
+  is 3px wide.
+
 ### Added
 
 - `my_pypixel_v4.py`: `SEPARATE_WINDOWS` option. When `True`, BTC and IWDA
