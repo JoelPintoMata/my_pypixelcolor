@@ -1,6 +1,6 @@
 # my_pypixelcolor
 
-Python scripts that show live prices (BTC/EUR, and IWDA in v3) on an Action
+Python scripts that show live prices (BTC/EUR, and IWDA in v3 and v4) on an Action
 iPixel 32x32 LED matrix over Bluetooth Low Energy (BLE), using the
 [pypixelcolor](https://pypi.org/project/pypixelcolor/) library.
 
@@ -16,7 +16,7 @@ iPixel 32x32 LED matrix over Bluetooth Low Energy (BLE), using the
 | File | Purpose |
 | --- | --- |
 | `scan_ble.py` | Finds your display's Bluetooth address |
-| `my_pypixel_v1.py`, `my_pypixel_v2.py`, `my_pypixel_v3.py` | The display scripts (see Step 2) |
+| `my_pypixel_v1.py` to `my_pypixel_v4.py` | The display scripts (see Step 2) |
 | `requirements.txt` | Python dependencies |
 | `Dockerfile`, `docker-compose.yml` | Run the scripts in a container on Linux |
 | `CHANGELOG.md` | What changed, and when |
@@ -133,6 +133,7 @@ the top of each file, which you can also edit there.
 | `my_pypixel_v1.py` | BTC price as text, with a green/red arrow for the direction since the last fetch |
 | `my_pypixel_v2.py` | The same, drawn as a custom GIF |
 | `my_pypixel_v3.py` | Two scrolling rows: BTC/EUR (Binance) and IWDA (Yahoo Finance, ~15 min delayed), alternating with a market sentiment window (see below) |
+| `my_pypixel_v4.py` | BTC/EUR and IWDA in one still window, like the display's date and time screen: each with ▲ (up), ▼ (down) or = (same), and the price. Nothing scrolls; the image is only resent when it changes |
 
 v3 alternates two windows, one scroll pass each: the prices, then a fear &
 greed score (0-100) and rating for each row. The arrow shows the direction
@@ -151,8 +152,8 @@ Other settings are constants at the top of each script:
 | Setting | Script | Default | What it does |
 | --- | --- | --- | --- |
 | `POLL_SECONDS` | v1, v2 | 15, 3 | Seconds between price checks |
-| `BTC_POLL_SECONDS` | v3 | 30 | Seconds between BTC price checks |
-| `IWDA_POLL_SECONDS` | v3 | 60 | Seconds between IWDA price checks |
+| `BTC_POLL_SECONDS` | v3, v4 | 30 | Seconds between BTC price checks |
+| `IWDA_POLL_SECONDS` | v3, v4 | 60 | Seconds between IWDA price checks |
 | `FRAME_MS` | v2, v3 | 70, 700 | Delay per animation frame |
 | `FRAME_REPEAT` | v3 | 2 | Higher scrolls more slowly |
 | `BOLD` | v3 | `True` | Thicker letters |

@@ -9,6 +9,10 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ### Added
 
+- `my_pypixel_v4.py`: BTC/EUR and IWDA in one still 32x32 window instead of
+  scrolling text. Each asset shows a ▲ (up, green), ▼ (down, red) or = (same,
+  white) symbol, its name and its price, in a built-in 3x5 pixel font. The
+  image is only sent again when something on it changes.
 - `my_pypixel_v3.py`: a market sentiment window shown after the price window.
   BTC shows the alternative.me Crypto Fear & Greed Index, IWDA the CNN Fear &
   Greed Index, each with an arrow for the change since the previous day.
