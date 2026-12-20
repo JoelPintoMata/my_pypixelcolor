@@ -9,6 +9,11 @@ The project has no version numbers yet, so released changes are grouped by date.
 
 ### Added
 
+- `keep_clock.py`: keeps the display on its built-in clock with the date.
+  It reconnects whenever the display comes back after being unplugged, since
+  the display forgets the clock mode and the time when it loses power.
+- `launchd/com.mypypixelcolor.keepclock.plist`: starts `keep_clock.py` at
+  login on a Mac and restarts it if it stops.
 - `my_pypixel_v3.py`: a market sentiment window shown after the price window.
   BTC shows the alternative.me Crypto Fear & Greed Index, IWDA the CNN Fear &
   Greed Index, each with an arrow for the change since the previous day.

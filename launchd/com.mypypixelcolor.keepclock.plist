@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Starts keep_clock.py when you log in on a Mac and restarts it if it stops.
+  Replace REPO_DIR with the full path of this repository (see README.md,
+  "Keep the clock after unplugging"), and MAC_ADDRESS with your display's.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.mypypixelcolor.keepclock</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>REPO_DIR/venv/bin/python</string>
+        <string>REPO_DIR/keep_clock.py</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>MAC_ADDRESS</key>
+        <string>20937C6B-771E-0791-5446-BE4037419563</string>
+        <key>PYTHONUNBUFFERED</key>
+        <string>1</string>
+    </dict>
+    <key>WorkingDirectory</key>
+    <string>REPO_DIR</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/tmp/keep_clock.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/keep_clock.log</string>
+</dict>
+</plist>

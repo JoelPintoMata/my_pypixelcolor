@@ -16,6 +16,8 @@ iPixel 32x32 LED matrix over Bluetooth Low Energy (BLE), using the
 | File | Purpose |
 | --- | --- |
 | `scan_ble.py` | Finds your display's Bluetooth address |
+| `keep_clock.py` | Keeps the display on its built-in clock, even after it's unplugged (see below) |
+| `launchd/` | Starts `keep_clock.py` when you log in on a Mac |
 | `my_pypixel_v1.py`, `my_pypixel_v2.py`, `my_pypixel_v3.py` | The display scripts (see Step 2) |
 | `requirements.txt` | Python dependencies |
 | `Dockerfile`, `docker-compose.yml` | Run the scripts in a container on Linux |
@@ -158,6 +160,50 @@ Other settings are constants at the top of each script:
 | `BOLD` | v3 | `True` | Thicker letters |
 | `ARROW_PX` | v3 | 8 | Width of the up/down arrow column, in pixels |
 | `SYMBOL_PX` | v3 | 40 | Width of the symbol column (BTC, IWDA), in pixels; the price starts after it |
+
+## Keep the clock after unplugging
+
+When the display is plugged in, it shows its factory "LED" screen. You can
+switch it to its built-in clock with the pypixelcolor command line:
+
+```bash
+python -m pypixelcolor -a $MAC_ADDRESS -c set_clock_mode style=1 show_date=true format_24=true
+```
+
+but the display forgets that (and the time) when it loses power, so you would
+have to run the command again after every unplug. `keep_clock.py` does it for
+you: it keeps running, and every time the display comes back it connects, sets
+the time and switches it to the clock. While connected it re-sends the time
+every hour.
+
+```bash
+MAC_ADDRESS=20937C6B-771E-0791-5446-BE4037419563 python3 keep_clock.py
+```
+
+It holds the Bluetooth connection, so stop it before you run a price script or
+open the phone app. Change the clock with `CLOCK_STYLE` (0-8), `SHOW_DATE` and
+`FORMAT_24` at the top of the script.
+
+### Start it when you log in (macOS)
+
+From the repository folder, with the venv set up as in "Setup":
+
+```bash
+sed "s#REPO_DIR#$PWD#g" launchd/com.mypypixelcolor.keepclock.plist \
+  > ~/Library/LaunchAgents/com.mypypixelcolor.keepclock.plist
+launchctl load ~/Library/LaunchAgents/com.mypypixelcolor.keepclock.plist
+tail -f /tmp/keep_clock.log
+```
+
+Edit `MAC_ADDRESS` in the copied file first if your display has another
+address. macOS may ask for Bluetooth permission for the venv's Python; if the
+log never says `Display connected, clock set`, allow it under System Settings
+→ Privacy & Security → Bluetooth. To stop it (for example to run a price
+script):
+
+```bash
+launchctl unload ~/Library/LaunchAgents/com.mypypixelcolor.keepclock.plist
+```
 
 ## Running with Docker (Linux only)
 
