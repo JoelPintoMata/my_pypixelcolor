@@ -159,6 +159,8 @@ Other settings are constants at the top of each script:
 | `BOLD` | v3 | `True` | Thicker letters |
 | `ARROW_PX` | v3 | 8 | Width of the up/down arrow column, in pixels |
 | `SYMBOL_PX` | v3 | 40 | Width of the symbol column (BTC, IWDA), in pixels; the price starts after it |
+| `SEPARATE_WINDOWS` | v4 | `False` | `True` gives each asset the whole screen, with a bigger price, and switches between them |
+| `WINDOW_SECONDS` | v4 | 10 | With `SEPARATE_WINDOWS`, how long each asset stays on screen |
 
 ## Running with Docker (Linux only)
 

@@ -23,6 +23,14 @@ above 100000), it is shown without decimals.
 A new image is only sent when something on the screen changes, so the display
 isn't redrawn for nothing.
 
+Separate windows (SEPARATE_WINDOWS = True): instead of sharing the screen,
+each asset gets the whole display, and they take turns every WINDOW_SECONDS.
+The price is drawn bigger, with the decimals on a line below it:
+
+    ▲ BTC
+     87123        <- 4x7 digits
+       .00
+
 Data sources (free, no API key), same as v3:
   - BTC/EUR : Binance public ticker, pair BTCUSDT, converted to euros with the
               Binance EURUSDT rate
@@ -66,6 +74,12 @@ LABEL_X = 7              # name starts here, after the 5px symbol and a gap
 
 UP, DOWN, SAME = "up", "down", "same"
 
+# One full-screen window per asset, shown in turn, instead of both on one screen.
+SEPARATE_WINDOWS = False
+WINDOW_SECONDS = 10      # how long each asset stays on screen
+BIG_Y = 11               # top of the big whole-number part of the price
+DECIMALS_Y = 22          # top of the decimals line
+
 
 # ------------------------------------------------------------------------ font
 # 3x5 pixel font ("#" = lit). Glyphs can be wider than 3 where needed (W).
@@ -102,6 +116,22 @@ SYMBOLS = {
 }
 
 
+# Bigger 4x7 digits for the whole-number part in separate windows.
+BIG_DIGITS = {
+    "0": [".##.", "#..#", "#..#", "#..#", "#..#", "#..#", ".##."],
+    "1": ["..#.", ".##.", "..#.", "..#.", "..#.", "..#.", ".###"],
+    "2": [".##.", "#..#", "...#", "..#.", ".#..", "#...", "####"],
+    "3": [".##.", "#..#", "...#", "..#.", "...#", "#..#", ".##."],
+    "4": ["..#.", ".##.", "#.#.", "#.#.", "####", "..#.", "..#."],
+    "5": ["####", "#...", "###.", "...#", "...#", "#..#", ".##."],
+    "6": [".##.", "#...", "#...", "###.", "#..#", "#..#", ".##."],
+    "7": ["####", "...#", "..#.", "..#.", ".#..", ".#..", ".#.."],
+    "8": [".##.", "#..#", "#..#", ".##.", "#..#", "#..#", ".##."],
+    "9": [".##.", "#..#", "#..#", ".###", "...#", "...#", ".##."],
+    "-": ["....", "....", "....", "####", "....", "....", "...."],
+}
+
+
 def text_width(text: str) -> int:
     if not text:
         return 0
@@ -115,11 +145,15 @@ def draw_bitmap(img: Image.Image, bitmap: list, x: int, y: int, color) -> None:
                 img.putpixel((x + dx, y + dy), color)
 
 
-def draw_text(img: Image.Image, text: str, x: int, y: int, color) -> None:
+def draw_text(img: Image.Image, text: str, x: int, y: int, color, glyphs=GLYPHS) -> None:
     for c in text:
-        glyph = GLYPHS[c]
+        glyph = glyphs[c]
         draw_bitmap(img, glyph, x, y, color)
         x += len(glyph[0]) + 1
+
+
+def big_text_width(text: str) -> int:
+    return len(text) * 5 - 1 if text else 0
 
 
 # ---------------------------------------------------------------- data sources
@@ -235,6 +269,17 @@ def screen(tickers: list) -> tuple:
     return tuple((t.label, t.direction(), format_price(t.price)) for t in tickers)
 
 
+def screen_single(t: Ticker) -> tuple:
+    """(label, direction, price_text) for one asset on its own window.
+
+    Always 2 decimals here (they go on their own line), "--" with no price.
+    """
+    if t.price is None:
+        return t.label, SAME, "--"
+    price = Decimal(str(t.price)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return t.label, t.direction(), str(price)
+
+
 def render(rows: tuple) -> Image.Image:
     img = Image.new("RGB", (SIZE, SIZE), (0, 0, 0))
     for (label, trend, price), y in zip(rows, BLOCK_Y):
@@ -245,6 +290,24 @@ def render(rows: tuple) -> Image.Image:
     if DIVIDER:
         for x in range(SIZE):
             img.putpixel((x, DIVIDER_Y), DIVIDER)
+    return img
+
+
+def render_single(row: tuple) -> Image.Image:
+    """One asset on the whole screen: symbol + name, big price, decimals below."""
+    label, trend, price = row
+    color = COLORS[trend]
+    img = Image.new("RGB", (SIZE, SIZE), (0, 0, 0))
+    draw_bitmap(img, SYMBOLS[trend], 0, BLOCK_Y[0], color)
+    draw_text(img, label, LABEL_X, BLOCK_Y[0], WHITE)
+    whole, _, decimals = price.partition(".")
+    if big_text_width(whole) <= SIZE:
+        draw_text(img, whole, SIZE - big_text_width(whole), BIG_Y, color, BIG_DIGITS)
+    else:  # too many digits for the big font: fall back to the small one
+        draw_text(img, whole, SIZE - text_width(whole), BIG_Y + 1, color)
+    if decimals:
+        tail = "." + decimals
+        draw_text(img, tail, SIZE - text_width(tail), DECIMALS_Y, color)
     return img
 
 
@@ -262,6 +325,8 @@ def main():
     ]
     png_path = os.path.join(tempfile.gettempdir(), "btc_iwda_window.png")
     shown = None   # what is on the display now
+    turn = 0       # separate windows: which asset is on screen
+    turn_started = 0.0
 
     with Client(MAC_ADDRESS) as device:
         while True:
@@ -269,14 +334,20 @@ def main():
                 for t in tickers:
                     t.update()
                 rows = screen(tickers)
+                if SEPARATE_WINDOWS:
+                    if time.monotonic() - turn_started >= WINDOW_SECONDS:
+                        turn = (turn + 1) % len(tickers) if shown else 0
+                        turn_started = time.monotonic()
+                    rows = (screen_single(tickers[turn]),)
                 if rows != shown:
-                    render(rows).save(png_path)
+                    img = render_single(rows[0]) if SEPARATE_WINDOWS else render(rows)
+                    img.save(png_path)
                     print("Sending:", describe(rows))
                     device.send_image(png_path)
                     shown = rows
             except Exception as e:
                 print(f"Error: {e}")
-            time.sleep(LOOP_SECONDS)
+            time.sleep(1 if SEPARATE_WINDOWS else LOOP_SECONDS)
 
 
 if __name__ == "__main__":
